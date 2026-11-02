@@ -1,6 +1,6 @@
 # Baixador de Vídeos
 
-Programa para Windows que baixa **todos os vídeos** de um canal, de uma aba do canal (`/videos`, `/shorts`, `/streams`), de uma playlist ou um vídeo só do YouTube, e salva numa pasta escolhida.
+Programa para Windows que baixa **todos os vídeos** de um canal, de uma aba do canal (`/videos`, `/shorts`, `/streams`), de uma playlist ou um vídeo só do YouTube, de posts e reels do Instagram e das suas **coleções salvas do Instagram**, e salva numa pasta escolhida. O Claude e o Codex também podem usar o programa (MCP).
 
 ## Como usar
 
@@ -19,6 +19,26 @@ O programa mostra o que está fazendo o tempo todo: quantos vídeos encontrou, q
 - **Parar** interrompe; depois **Continuar de onde parou** termina o resto.
 - Os arquivos ficam com o nome `Título do vídeo [id].mp4`.
 
+## Instagram e YouTube conectados (opcional)
+
+As contas ficam numa sessão do próprio programa (você entra no site de verdade; a senha não passa pelo programa) e servem **só para listar**: as coleções salvas do Instagram e playlists privadas do YouTube. Cada vídeo é baixado pelo link público, sem a conta, para não arriscar bloqueio. Posts de perfis privados não dão para baixar assim e aparecem como pulados.
+
+## Histórico
+
+Tudo o que foi baixado fica em `%APPDATA%\Baixador de Vídeos\historico.jsonl`. Com "Pular o que já baixei antes" ligado, nada do histórico é baixado de novo, mesmo que o arquivo tenha saído da pasta.
+
+## Usar com IA (MCP)
+
+Com o programa aberto há um servidor MCP em `http://127.0.0.1:47890/mcp` (só este computador acessa). Ferramentas: `listar_videos`, `baixar`, `status`, `parar`, `instagram_colecoes`, `instagram_baixar_colecao`, `historico`.
+
+A forma mais simples é usar o próprio programa como ponte, que o abre sozinho se estiver fechado:
+
+```bash
+claude mcp add --scope user baixador -- "%LOCALAPPDATA%\Programs\BaixadorDeVideos\BaixadorDeVideos.exe" --mcp
+```
+
+A janela **Usar com IA** mostra esse comando com o caminho certo, o JSON do Claude Desktop e o trecho do `config.toml` do Codex.
+
 ## Como funciona
 
 Igual ao Music Tag Player: usa o [yt-dlp](https://github.com/yt-dlp/yt-dlp), baixado na primeira vez e atualizado a cada 3 dias, e o próprio programa serve de "JavaScript runtime" que o YouTube exige (`--js-runtimes node:<o .exe>` com `ELECTRON_RUN_AS_NODE`). Para juntar imagem e som em MP4 (e para o MP3) ele também baixa o ffmpeg na primeira vez (~90 MB). Tudo fica em `%APPDATA%\Baixador de Vídeos\bin`.
@@ -28,7 +48,12 @@ Igual ao Music Tag Player: usa o [yt-dlp](https://github.com/yt-dlp/yt-dlp), bai
 | `src/main/ytdlp.cjs` | Links, argumentos do yt-dlp e leitura do que ele imprime |
 | `src/main/tools.cjs` | Baixa e atualiza yt-dlp e ffmpeg |
 | `src/main/job.cjs` | Uma rodada: preparar, listar, baixar, parar, tentar de novo |
-| `src/main/main.cjs` | Janela, pasta, barra de tarefas, autoteste |
+| `src/main/history.cjs` | Histórico do que já foi baixado |
+| `src/main/instagram.cjs` | Lê as coleções salvas do Instagram (só a lista de links) |
+| `src/main/accounts.cjs` | Login do Instagram e do YouTube em sessões do programa |
+| `src/main/mcp.cjs` | Servidor MCP local para Claude e Codex |
+| `src/mcp/bridge.cjs` | Ponte stdio usada por `BaixadorDeVideos.exe --mcp` |
+| `src/main/main.cjs` | Janela, fila de pedidos, contas, MCP, barra de tarefas, autoteste |
 | `src/renderer/` | A tela (HTML/CSS/JS, desenho no Claude Design) |
 
 ## Desenvolvimento

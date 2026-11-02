@@ -21,6 +21,12 @@ const TAB_NAMES = { videos: 'Vídeos', shorts: 'Shorts', streams: 'Lives', live:
 
 /** What a pasted line is, and a short label for the chip under the text box. Null if it isn't a link. */
 function classifyLink(text) {
+  const c = classifyRaw(text);
+  if (c && !c.platform) c.platform = 'youtube';
+  return c;
+}
+
+function classifyRaw(text) {
   const raw = String(text || '').trim();
   if (!raw) return null;
   let u;
@@ -33,7 +39,8 @@ function classifyLink(text) {
   const host = u.hostname.replace(/^(www|m|music)\./, '');
   const isYouTube = host === 'youtube.com' || host === 'youtu.be' || host === 'youtube-nocookie.com';
   const url = u.toString();
-  if (!isYouTube) return { url, kind: 'other', label: 'Link (' + u.hostname + ')' };
+  if (/(^|\.)instagram\.com$/.test(u.hostname)) return classifyInstagram(u);
+  if (!isYouTube) return { url, kind: 'other', platform: 'web', label: 'Link (' + u.hostname + ')' };
   if (host === 'youtu.be') return { url, kind: 'video', label: 'Vídeo' };
   const parts = u.pathname.split('/').filter(Boolean);
   const list = u.searchParams.get('list');
@@ -56,6 +63,21 @@ function classifyLink(text) {
     return { url, kind: 'tab', label: `${owner} · ${TAB_NAMES[tab] || rest[0]}` };
   }
   return { url, kind: 'other', label: 'Link do YouTube' };
+}
+
+function classifyInstagram(u) {
+  const url = u.toString();
+  const p = u.pathname.split('/').filter(Boolean);
+  const base = { url, platform: 'instagram' };
+  const saved = p.indexOf('saved');
+  if (saved >= 1) {
+    if (p[saved + 1] === 'all-posts' || p.length === saved + 1) return { ...base, kind: 'ig-collection', label: 'Instagram · Todos os salvos' };
+    if (p[saved + 2]) return { ...base, kind: 'ig-collection', label: 'Instagram · Coleção ' + decodeURIComponent(p[saved + 1]) };
+  }
+  const i = p.findIndex((x) => ['p', 'reel', 'reels', 'tv'].includes(x));
+  if (i >= 0 && p[i + 1]) return { ...base, kind: 'video', label: p[i] === 'p' ? 'Instagram · Post' : 'Instagram · Reel' };
+  if (p[0] && !['explore', 'accounts', 'stories', 'direct'].includes(p[0])) return { ...base, kind: 'ig-profile', label: 'Instagram · Perfil @' + p[0] };
+  return { ...base, kind: 'other', label: 'Link do Instagram' };
 }
 
 /** The pasted text, one link per line (commas and spaces also separate), without repeats. */
@@ -103,10 +125,19 @@ function videoUrl(entry) {
   return entry.webpage_url || entry.url || String(entry.id);
 }
 
+function platformOf(entry) {
+  const ie = String(entry.ie_key || entry.extractor_key || entry.extractor || '');
+  const url = String(entry.url || entry.webpage_url || '');
+  if (/^instagram/i.test(ie) || /instagram\.com/.test(url)) return 'instagram';
+  if (/^youtube/i.test(ie) || /youtube\.com|youtu\.be/.test(url)) return 'youtube';
+  return 'web';
+}
+
 function toItem(entry) {
   const live = entry.live_status === 'is_live' || entry.live_status === 'is_upcoming';
   return {
     id: String(entry.id),
+    platform: platformOf(entry),
     title: entry.title || String(entry.id),
     url: videoUrl(entry),
     duration: typeof entry.duration === 'number' ? entry.duration : null,
@@ -146,11 +177,11 @@ const FORMATS = {
 };
 
 // Raw numbers: the ready-made percent strings carry colour codes when yt-dlp thinks it may colour output.
-const PROGRESS = 'download:BXPROG %(info.id)s %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s %(progress.eta)s %(progress.filename)j';
-const START = 'before_dl:BXSTART %(id)s %(format_id)s';
-const DONE = 'after_move:BXDONE %(id)s %(filepath)j';
+const PROGRESS = 'download:BXPROG %(info.id)s %(info.playlist_id|NA)s %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s %(progress.eta)s %(progress.filename)j';
+const START = 'before_dl:BXSTART %(id)s %(playlist_id|NA)s %(format_id)s';
+const DONE = 'after_move:BXDONE %(id)s %(playlist_id|NA)s %(filepath)j';
 
-function downloadArgs({ batchFile, folder, format = 'best', overwrite = false, ffmpegLocation = null, jsRuntime = null, extra = [] }) {
+function downloadArgs({ batchFile, folder, format = 'best', overwrite = false, ffmpegLocation = null, jsRuntime = null, platform = 'youtube', extra = [] }) {
   const f = FORMATS[format] || FORMATS.best;
   return [
     ...(jsRuntime ? ['--js-runtimes', `node:${jsRuntime}`] : []),
@@ -161,7 +192,8 @@ function downloadArgs({ batchFile, folder, format = 'best', overwrite = false, f
     '--newline',
     '--progress',
     '--no-mtime',
-    '--no-playlist',
+    // An Instagram post with several videos is a little playlist of its own.
+    ...(platform === 'instagram' ? ['--sleep-interval', '3', '--max-sleep-interval', '8'] : ['--no-playlist']),
     '--retries', '10',
     '--fragment-retries', '10',
     '--extractor-retries', '3',
@@ -183,27 +215,27 @@ function num(s) {
 
 /** One line of yt-dlp output turned into an event, or null for anything else. */
 function parseLine(line) {
-  let m = /BXPROG (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) (.*)$/.exec(line);
+  let m = /BXPROG (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) (.*)$/.exec(line);
   if (m) {
     let filename = null;
     try {
-      filename = JSON.parse(m[7]);
+      filename = JSON.parse(m[8]);
     } catch {
-      filename = m[7];
+      filename = m[8];
     }
-    return { type: 'progress', id: m[1], downloaded: num(m[2]), total: num(m[3]) || num(m[4]), speed: num(m[5]), eta: num(m[6]), filename };
+    return { type: 'progress', id: m[1], list: m[2] === 'NA' ? null : m[2], downloaded: num(m[3]), total: num(m[4]) || num(m[5]), speed: num(m[6]), eta: num(m[7]), filename };
   }
-  m = /BXSTART (\S+) (\S+)/.exec(line);
-  if (m) return { type: 'start', id: m[1], parts: m[2] === 'NA' ? 1 : m[2].split('+').length };
-  m = /BXDONE (\S+) (.*)$/.exec(line);
+  m = /BXSTART (\S+) (\S+) (\S+)/.exec(line);
+  if (m) return { type: 'start', id: m[1], list: m[2] === 'NA' ? null : m[2], parts: m[3] === 'NA' ? 1 : m[3].split('+').length };
+  m = /BXDONE (\S+) (\S+) (.*)$/.exec(line);
   if (m) {
     let file = null;
     try {
-      file = JSON.parse(m[2]);
+      file = JSON.parse(m[3]);
     } catch {
-      file = m[2];
+      file = m[3];
     }
-    return { type: 'done', id: m[1], file };
+    return { type: 'done', id: m[1], list: m[2] === 'NA' ? null : m[2], file };
   }
   m = /^ERROR: (?:\[[^\]]+\] )?(?:([\w-]+): )?(.*)$/.exec(line.trim());
   if (m) return { type: 'error', id: m[1] || null, message: m[2] };
@@ -215,6 +247,9 @@ function parseLine(line) {
 function friendlyError(message) {
   const m = String(message || '');
   const rules = [
+    [/no video in this post|There is no video/i, 'Post sem vídeo'],
+    [/rate.?limit|login required|Please wait a few minutes/i, 'O Instagram limitou os pedidos sem conta. Tente de novo mais tarde.'],
+    [/Requested content is not available|Restricted Video|private account/i, 'Post indisponível ou de perfil privado'],
     [/not a bot|confirm you.re not a bot/i, 'O YouTube pediu verificação de robô. Espere uns minutos e tente de novo.'],
     [/private video/i, 'O vídeo é privado'],
     [/members.only|join this channel|available to this channel.s members/i, 'Só para membros do canal'],
@@ -296,11 +331,11 @@ function runYtDlp(exe, args, { jsRuntime = null, onLine = () => {}, onSpawn = ()
  * Lists the videos behind one pasted link as groups (a channel link becomes one group per tab).
  * onFound(count) is called as videos are found.
  */
-async function listLink(exe, link, { jsRuntime = null, onFound = () => {}, onLog = () => {}, onSpawn = () => {}, depth = 0 } = {}) {
+async function listLink(exe, link, { jsRuntime = null, cookiesFile = null, onFound = () => {}, onLog = () => {}, onSpawn = () => {}, depth = 0 } = {}) {
   const entries = [];
   const nested = [];
   const errors = [];
-  const args = [...(jsRuntime ? ['--js-runtimes', `node:${jsRuntime}`] : []), ...listArgs(link)];
+  const args = [...(jsRuntime ? ['--js-runtimes', `node:${jsRuntime}`] : []), ...(cookiesFile ? ['--cookies', cookiesFile] : []), ...listArgs(link)];
   await runYtDlp(exe, args, {
     jsRuntime,
     onSpawn,
@@ -331,10 +366,10 @@ async function listLink(exe, link, { jsRuntime = null, onFound = () => {}, onLog
       items.push(toItem(e));
     }
     const kind = (classifyLink(link) || {}).kind;
-    groups.push({ link, title: groupTitle(entries[0], link), single: kind === 'video' || (entries.length === 1 && !entries[0].playlist_title), items });
+    groups.push({ link, title: groupTitle(entries[0], link), platform: items[0].platform, single: kind === 'video' || (entries.length === 1 && !entries[0].playlist_title), items });
   }
   for (const n of nested) {
-    const sub = await listLink(exe, n.url || n.webpage_url, { jsRuntime, onFound, onLog, onSpawn, depth: depth + 1 });
+    const sub = await listLink(exe, n.url || n.webpage_url, { jsRuntime, cookiesFile, onFound, onLog, onSpawn, depth: depth + 1 });
     groups.push(...sub.groups);
     errors.push(...sub.errors);
   }

@@ -1,6 +1,12 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 
+const listen = (channel) => (fn) => {
+  const h = (_e, v) => fn(v);
+  ipcRenderer.on(channel, h);
+  return () => ipcRenderer.removeListener(channel, h);
+};
+
 contextBridge.exposeInMainWorld('baixador', {
   getSettings: () => ipcRenderer.invoke('settings:get'),
   setSettings: (s) => ipcRenderer.invoke('settings:set', s),
@@ -15,9 +21,15 @@ contextBridge.exposeInMainWorld('baixador', {
   stop: () => ipcRenderer.invoke('job:stop'),
   reset: () => ipcRenderer.invoke('job:reset'),
   version: () => ipcRenderer.invoke('app:version'),
-  onState: (fn) => {
-    const h = (_e, s) => fn(s);
-    ipcRenderer.on('state', h);
-    return () => ipcRenderer.removeListener('state', h);
-  },
+  info: () => ipcRenderer.invoke('app:info'),
+  login: (site) => ipcRenderer.invoke('account:login', site),
+  logout: (site) => ipcRenderer.invoke('account:logout', site),
+  igCollections: () => ipcRenderer.invoke('ig:collections'),
+  historyList: (q) => ipcRenderer.invoke('history:list', q),
+  historyRemove: (key) => ipcRenderer.invoke('history:remove', key),
+  historyClear: () => ipcRenderer.invoke('history:clear'),
+  setMcp: (on) => ipcRenderer.invoke('mcp:set', on),
+  copy: (text) => ipcRenderer.invoke('clipboard:write', text),
+  onState: listen('state'),
+  onInfo: listen('info'),
 });

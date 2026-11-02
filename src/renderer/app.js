@@ -74,10 +74,11 @@ function collect() {
 
 async function start() {
   const links = await refreshChips();
-  if (!links.length) return toast('Cole pelo menos um link do YouTube.');
+  if (!links.length) return toast('Cole pelo menos um link do YouTube ou do Instagram.');
   if (!settings.folder) return toast('Escolha a pasta onde salvar.');
   lastListKey = '';
-  await api.start({ ...collect(), limit: window.__test.limit || 0 });
+  const r = await api.start({ ...collect(), limit: window.__test.limit || 0 });
+  if (r && r.ok === false) toast(r.error);
 }
 
 function toast(text) {
@@ -98,13 +99,14 @@ function render(s) {
   const p = s.phase;
   if (p === 'idle') {
     show('screenForm');
-    $('topSub').textContent = 'Canais, abas e playlists do YouTube';
+    $('topSub').textContent = 'YouTube e Instagram';
   } else if (p === 'preparing' || p === 'listing') {
     show('screenList');
     renderListing(s);
   } else if (p === 'downloading') {
     show('screenDl');
     renderDownload(s);
+    renderQueue(s);
   } else {
     show('screenDone');
     renderDone(s);
@@ -164,7 +166,7 @@ function itemInfo(it) {
     case 'busy': return Math.floor((it.progress || 0) * 100) + '%';
     case 'error': return it.note || 'Falhou';
     case 'skipped': return it.note || 'Pulado';
-    case 'exists': return 'Já estava na pasta';
+    case 'exists': return it.note || 'Já baixado antes';
     default: return 'na fila';
   }
 }
@@ -178,7 +180,7 @@ function renderDownload(s) {
   const pos = Math.min(c.total, finished + 1);
   $('dlTitle').textContent = c.pending ? `Baixando vídeo ${pos} de ${c.total}` : 'Terminando…';
   const bits = [plural(c.done, 'pronto', 'prontos')];
-  if (c.exists) bits.push(`${c.exists} já na pasta`);
+  if (c.exists) bits.push(`${c.exists} já baixados antes`);
   if (c.error) bits.push(plural(c.error, 'com erro', 'com erro'));
   if (cur && cur.speed) bits.push(bytes(cur.speed) + '/s');
   const eta = s.eta != null ? s.eta : cur && cur.eta != null && c.pending <= 1 ? cur.eta : null;
@@ -253,8 +255,8 @@ function renderDone(s) {
     $('sumTitle').textContent = n ? `Pronto! ${plural(n, 'vídeo baixado', 'vídeos baixados')}` : c.exists ? 'Nada novo para baixar' : 'Nenhum vídeo baixado';
     const bits = [];
     if (s.bytes) bits.push(bytes(s.bytes));
-    if (c.exists) bits.push(`${c.exists} já ${c.exists === 1 ? 'estava' : 'estavam'} na pasta`);
-    if (c.skipped) bits.push(`${c.skipped} ${c.skipped === 1 ? 'pulado' : 'pulados'} (ao vivo ou estreia)`);
+    if (c.exists) bits.push(`${c.exists} já ${c.exists === 1 ? 'tinha' : 'tinham'} sido ${c.exists === 1 ? 'baixado' : 'baixados'} antes`);
+    if (c.skipped) bits.push(`${c.skipped} ${c.skipped === 1 ? 'pulado' : 'pulados'} (sem vídeo, ao vivo ou privado)`);
     if (c.error) bits.push(`${c.error} não ${c.error === 1 ? 'pôde' : 'puderam'} ser ${c.error === 1 ? 'baixado' : 'baixados'}`);
     if (s.startedAt && s.finishedAt) bits.push('em ' + duration((s.finishedAt - s.startedAt) / 1000));
     $('sumSub').textContent = bits.join(' · ');
@@ -295,6 +297,143 @@ function toggleLog(open) {
     b.setAttribute('aria-expanded', String(logOpen));
   }
   if (logOpen) renderLog();
+}
+
+// ---------------------------------------------------------------- accounts, AI, queue
+let info = null;
+function renderInfo(i) {
+  info = i;
+  const ig = i.accounts.instagram || {};
+  const yt = i.accounts.youtube || {};
+  setChip('acctIg', ig.connected, ig.connected ? `Instagram · ${ig.username ? '@' + ig.username : 'conectado'} · só para listar` : 'Conectar Instagram');
+  setChip('acctYt', yt.connected, yt.connected ? 'YouTube · conectado' : 'YouTube · opcional');
+  const m = i.mcp;
+  setChip('acctAi', m.running, m.running ? 'Usar com IA · ligado' : m.enabled && m.error ? 'Usar com IA · erro' : 'Usar com IA · desligado', m.enabled && m.error);
+  $('openCollections').hidden = false;
+  if (!$('mMcp').hidden) renderMcp();
+  if (state) renderQueue(state);
+}
+function setChip(id, on, label, bad) {
+  const el = $(id);
+  el.classList.toggle('on', !!on);
+  el.classList.toggle('bad', !!bad);
+  el.querySelector('.lbl').textContent = label;
+}
+const SRC = { IA: 'Pedido do Claude ou do Codex', janela: '' };
+function renderQueue(s) {
+  if (!info) return;
+  const q = info.queue;
+  const src = q.active && q.active.source !== 'janela' ? SRC[q.active.source] || 'Pedido da IA' : '';
+  $('dlSrc').hidden = !src;
+  $('dlSrc').textContent = src;
+  const waiting = q.waiting.length;
+  const el = s.phase === 'downloading' ? $('dlSub') : null;
+  if (el && waiting) el.textContent += ` · ${plural(waiting, 'pedido', 'pedidos')} na fila`;
+}
+
+function openModal(id) {
+  for (const m of document.querySelectorAll('.modal')) m.hidden = m.id !== id;
+}
+function closeModals() {
+  for (const m of document.querySelectorAll('.modal')) m.hidden = true;
+}
+
+// Instagram collections
+let collections = [];
+const picked = new Set();
+async function openCollections() {
+  if (!info || !info.accounts.instagram.connected) {
+    const st = await api.login('instagram');
+    if (!st || !st.connected) return toast('Entre no Instagram para ver as suas coleções.');
+  }
+  picked.clear();
+  collections = [];
+  openModal('mCollections');
+  $('mColSub').textContent = 'Carregando as suas coleções…';
+  $('colGrid').innerHTML = `<div class="empty">${ICONS.spin}</div>`;
+  updateAdd();
+  const r = await api.igCollections();
+  if (!r.ok) {
+    $('mColSub').textContent = 'Não deu para ler as coleções';
+    $('colGrid').innerHTML = `<div class="empty bad">${esc(r.error)}</div>`;
+    return;
+  }
+  collections = r.items;
+  $('mColSub').textContent = `Conectado como ${r.user ? '@' + r.user : 'você'} · marque o que quer baixar`;
+  drawCollections();
+}
+function drawCollections() {
+  const tick = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  $('colGrid').innerHTML = collections.length
+    ? collections.map((c, i) => `<button class="coll${picked.has(i) ? ' on' : ''}" data-i="${i}" type="button" aria-pressed="${picked.has(i)}"><div class="cover">${c.cover ? `<img src="${esc(c.cover)}" alt="" referrerpolicy="no-referrer">` : ''}</div><span class="tick">${picked.has(i) ? tick : ''}</span><span class="n">${esc(c.name)}</span><span class="c">${c.count != null ? plural(c.count, 'item', 'itens') : ''}</span></button>`).join('')
+    : '<div class="empty">Você ainda não tem posts salvos.</div>';
+  updateAdd();
+}
+function updateAdd() {
+  const n = picked.size;
+  $('addCollections').disabled = !n;
+  $('addCollections').textContent = n ? `Adicionar ${plural(n, 'coleção', 'coleções')}` : 'Adicionar';
+}
+function addCollections() {
+  const links = [...picked].map((i) => collections[i].link);
+  const cur = $('links').value.trim();
+  const have = new Set(cur.split(/\s+/));
+  const add = links.filter((l) => !have.has(l));
+  $('links').value = (cur ? cur + '\n' : '') + add.join('\n');
+  closeModals();
+  refreshChips();
+  saveSoon();
+}
+
+// History
+let hisTimer = null;
+async function drawHistory() {
+  const r = await api.historyList($('hisSearch').value);
+  $('hisSub').textContent = r.total ? `${plural(r.total, 'vídeo baixado', 'vídeos baixados')} até hoje` : 'Nada baixado ainda';
+  const fmt = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  $('hisList').innerHTML = r.items.length
+    ? r.items.map((e) => `<div class="hrow"><div class="t"><b title="${esc(e.title)}">${esc(e.title || e.url)}</b><span title="${esc(e.url)}">${esc(e.group ? e.group + ' · ' : '')}${esc(e.url)}</span></div><span class="d">${esc(fmt.format(new Date(e.at)))}</span>${e.file ? `<button class="link" data-show="${esc(e.file)}" type="button">Mostrar</button>` : ''}<button class="link" data-del="${esc(e.key)}" type="button" title="Tirar do histórico (será baixado de novo na próxima vez)">Tirar</button></div>`).join('')
+    : `<div class="empty">${$('hisSearch').value ? 'Nada encontrado.' : 'O que você baixar aparece aqui.'}</div>`;
+  $('hisClear').disabled = !r.total;
+}
+function openHistory() {
+  $('hisSearch').value = '';
+  openModal('mHistory');
+  drawHistory();
+  $('hisSearch').focus();
+}
+
+// AI (MCP)
+let cfgTab = 'claudeCode';
+const CFG_HINT = {
+  claudeCode: 'Rode uma vez no terminal:',
+  claudeDesktop: 'Em Configurações > Desenvolvedor > Editar configuração, junte isto ao claude_desktop_config.json:',
+  codex: 'Junte isto ao arquivo ~/.codex/config.toml:',
+};
+function renderMcp() {
+  const m = info.mcp;
+  $('mcpOn').checked = m.enabled;
+  $('mcpOnLbl').textContent = m.running ? 'Ligado' : m.enabled ? 'Ligado, mas com erro' : 'Desligado';
+  $('mcpUrl').textContent = m.url;
+  $('mcpNote').textContent = m.error ? m.error : m.running ? 'Só este computador acessa. Liga sozinho toda vez que o programa abre.' : 'Desligado: a IA não consegue usar o programa.';
+  $('mcpNote').style.color = m.error ? 'var(--bad)' : '';
+  for (const t of document.querySelectorAll('.tab')) t.classList.toggle('on', t.dataset.tab === cfgTab);
+  $('cfgHint').textContent = CFG_HINT[cfgTab];
+  $('cfgText').textContent = m.config[cfgTab];
+  const tf = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  $('mcpCalls').innerHTML = m.calls.length
+    ? m.calls.map((c) => `<div class="call"><span class="tm">${esc(tf(c.at))}</span><code>${esc(c.name)}</code><span class="d" title="${esc(c.detail)}">${esc(c.detail)}</span></div>`).join('')
+    : '<span class="hint">Nenhum pedido ainda.</span>';
+}
+function openMcp() {
+  openModal('mMcp');
+  renderMcp();
+}
+
+async function accountClick(site) {
+  const st = info && info.accounts[site];
+  if (st && st.connected) await api.logout(site);
+  else await api.login(site);
 }
 
 // ---------------------------------------------------------------- wiring
@@ -345,7 +484,61 @@ async function init() {
   $('closeLog').addEventListener('click', () => toggleLog(false));
   $('openLog').addEventListener('click', () => api.openLog());
 
+  $('acctIg').addEventListener('click', () => accountClick('instagram'));
+  $('acctYt').addEventListener('click', () => accountClick('youtube'));
+  $('acctAi').addEventListener('click', openMcp);
+  $('openCollections').addEventListener('click', openCollections);
+  $('openHistory').addEventListener('click', openHistory);
+  $('colGrid').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-i]');
+    if (!b) return;
+    const i = Number(b.dataset.i);
+    if (picked.has(i)) picked.delete(i);
+    else picked.add(i);
+    drawCollections();
+  });
+  $('addCollections').addEventListener('click', addCollections);
+  $('hisSearch').addEventListener('input', () => {
+    clearTimeout(hisTimer);
+    hisTimer = setTimeout(drawHistory, 200);
+  });
+  $('hisList').addEventListener('click', async (e) => {
+    const d = e.target.closest('[data-del]');
+    if (d) {
+      await api.historyRemove(d.dataset.del);
+      drawHistory();
+    }
+    const sh = e.target.closest('[data-show]');
+    if (sh) api.showFile(sh.dataset.show);
+  });
+  $('hisClear').addEventListener('click', async () => {
+    if (await api.historyClear()) drawHistory();
+  });
+  $('mcpOn').addEventListener('change', async () => {
+    info.mcp = await api.setMcp($('mcpOn').checked);
+    renderMcp();
+  });
+  for (const t of document.querySelectorAll('.tab')) t.addEventListener('click', () => {
+    cfgTab = t.dataset.tab;
+    renderMcp();
+  });
+  $('cfgCopy').addEventListener('click', async () => {
+    await api.copy(info.mcp.config[cfgTab]);
+    $('cfgCopy').textContent = 'Copiado!';
+    setTimeout(() => ($('cfgCopy').textContent = 'Copiar'), 1500);
+  });
+  for (const m of document.querySelectorAll('.modal')) {
+    m.addEventListener('click', (e) => {
+      if (e.target === m || e.target.closest('[data-close]')) closeModals();
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeModals();
+  });
+
+  api.onInfo(renderInfo);
   api.onState(render);
+  renderInfo(await api.info());
   render(await api.getState());
 }
 
@@ -360,6 +553,10 @@ window.__test = {
     return refreshChips().then(() => true);
   },
   start: () => start(),
+  closeModals: () => closeModals(),
+  openCollections: () => openCollections(),
+  openHistory: () => openHistory(),
+  openMcp: () => openMcp(),
 };
 
 init();

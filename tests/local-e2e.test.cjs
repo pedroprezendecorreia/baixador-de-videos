@@ -87,3 +87,25 @@ test('stopping in the middle leaves the rest for later, and continuing finishes 
   assert.strictEqual(s.phase, 'done');
   assert.strictEqual(s.counts.done + s.counts.exists, 3, JSON.stringify(s.counts));
 });
+
+test('the history skips videos downloaded before even after the files were moved away', { skip, timeout: 120000 }, async () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'bx-hist-'));
+  const { createHistory } = require('../src/main/history.cjs');
+  const history = createHistory(path.join(folder, '..', path.basename(folder) + '-historico.jsonl'));
+  const job = createJob({ tools: tools(), history });
+  const links = `${SITE}/clip3.mp4`;
+  let s = await job.start({ links, folder, format: 'best', skipExisting: true, subfolders: false });
+  assert.strictEqual(s.counts.done, 1, JSON.stringify(s.log.slice(-10)));
+  assert.strictEqual(history.count(), 1);
+  assert.strictEqual(history.list()[0].file, s.groups[0].items[0].file);
+  for (const f of fs.readdirSync(folder)) fs.rmSync(path.join(folder, f));
+  job.reset();
+  s = await job.start({ links, folder, format: 'best', skipExisting: true, subfolders: false });
+  assert.deepStrictEqual([s.counts.done, s.counts.exists], [0, 1]);
+  assert.strictEqual(s.groups[0].items[0].note, 'Já baixado antes');
+  assert.deepStrictEqual(fs.readdirSync(folder), []);
+  // "Baixar de novo" ignores the history.
+  job.reset();
+  s = await job.start({ links, folder, format: 'best', skipExisting: false, subfolders: false });
+  assert.strictEqual(s.counts.done, 1);
+});

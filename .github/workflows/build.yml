@@ -52,6 +52,15 @@ jobs:
       - name: Programa instalado, só áudio (MP3, usa o ffmpeg)
         run: node scripts/selftest.cjs --exe "${{ env.BX_EXE }}" --name mp3 --links "http://127.0.0.1:8766/clip2.mp4" --format mp3 --expect-done 1 --expect-ext .mp3
 
+      - name: Usar com IA (MCP) como o Claude Code e o Codex usam ("BaixadorDeVideos.exe --mcp" abre o programa sozinho)
+        timeout-minutes: 15
+        run: node scripts/mcp-check.cjs --exe "${{ env.BX_EXE }}" --link "http://127.0.0.1:8766/clip2.mp4" --list "http://127.0.0.1:8766/lista.html" --out selftest/mcp
+
+      - name: Fechar o programa aberto pelo teste do MCP
+        if: always()
+        shell: pwsh
+        run: Stop-Process -Name BaixadorDeVideos -Force -ErrorAction SilentlyContinue
+
       - name: Programa instalado, YouTube de verdade (2 vídeos de cada link; o YouTube pode barrar a máquina do GitHub)
         id: youtube
         continue-on-error: true
@@ -67,6 +76,8 @@ jobs:
             selftest/*/shots/*.png
             selftest/*/result.json
             selftest/userdata/baixador.log
+            selftest/mcp/result.json
+            selftest/mcp/userdata/baixador.log
           if-no-files-found: warn
 
       - name: Publicar versão (quando a versão do package.json ainda não tem release)

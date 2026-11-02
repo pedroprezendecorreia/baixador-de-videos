@@ -7,7 +7,7 @@ const path = require('node:path');
 const Y = require('../src/main/ytdlp.cjs');
 
 test('recognises the kinds of YouTube links Pedro pastes', () => {
-  assert.deepStrictEqual(Y.classifyLink('https://www.youtube.com/@DesignFromHuman/shorts'), { url: 'https://www.youtube.com/@DesignFromHuman/shorts', kind: 'tab', label: '@DesignFromHuman · Shorts' });
+  assert.deepStrictEqual(Y.classifyLink('https://www.youtube.com/@DesignFromHuman/shorts'), { url: 'https://www.youtube.com/@DesignFromHuman/shorts', platform: 'youtube', kind: 'tab', label: '@DesignFromHuman · Shorts' });
   assert.strictEqual(Y.classifyLink('https://www.youtube.com/@DesignFromHuman/videos').label, '@DesignFromHuman · Vídeos');
   assert.strictEqual(Y.classifyLink('https://www.youtube.com/@DesignFromHuman').kind, 'channel');
   assert.strictEqual(Y.classifyLink('https://www.youtube.com/playlist?list=PLJRXIx8DeooZNpJwVcUCBqSAVlNE7MB-b').kind, 'playlist');
@@ -67,17 +67,27 @@ test('download arguments ask for MP4 (or MP3), name files with the video id, and
 });
 
 test('reads progress, start, done and error lines', () => {
-  assert.deepStrictEqual(Y.parseLine('BXPROG dQw4w9WgXcQ 1048576 4194304 NA 524288.5 6 "C:\\\\V\\\\a b [dQw4w9WgXcQ].f137.mp4"'), {
-    type: 'progress', id: 'dQw4w9WgXcQ', downloaded: 1048576, total: 4194304, speed: 524288.5, eta: 6, filename: 'C:\\V\\a b [dQw4w9WgXcQ].f137.mp4',
+  assert.deepStrictEqual(Y.parseLine('BXPROG dQw4w9WgXcQ NA 1048576 4194304 NA 524288.5 6 "C:\\\\V\\\\a b [dQw4w9WgXcQ].f137.mp4"'), {
+    type: 'progress', id: 'dQw4w9WgXcQ', list: null, downloaded: 1048576, total: 4194304, speed: 524288.5, eta: 6, filename: 'C:\\V\\a b [dQw4w9WgXcQ].f137.mp4',
   });
-  assert.strictEqual(Y.parseLine('BXPROG x 10 NA 100 NA NA "f"').total, 100);
-  assert.deepStrictEqual(Y.parseLine('BXSTART dQw4w9WgXcQ 137+140'), { type: 'start', id: 'dQw4w9WgXcQ', parts: 2 });
-  assert.deepStrictEqual(Y.parseLine('BXSTART dQw4w9WgXcQ 18'), { type: 'start', id: 'dQw4w9WgXcQ', parts: 1 });
-  assert.deepStrictEqual(Y.parseLine('BXDONE dQw4w9WgXcQ "C:\\\\V\\\\a [dQw4w9WgXcQ].mp4"'), { type: 'done', id: 'dQw4w9WgXcQ', file: 'C:\\V\\a [dQw4w9WgXcQ].mp4' });
+  assert.strictEqual(Y.parseLine('BXPROG x NA 10 NA 100 NA NA "f"').total, 100);
+  assert.strictEqual(Y.parseLine('BXPROG 3301 DAbCdEf NA NA NA NA NA "f"').list, 'DAbCdEf');
+  assert.deepStrictEqual(Y.parseLine('BXSTART dQw4w9WgXcQ NA 137+140'), { type: 'start', id: 'dQw4w9WgXcQ', list: null, parts: 2 });
+  assert.deepStrictEqual(Y.parseLine('BXSTART dQw4w9WgXcQ NA 18'), { type: 'start', id: 'dQw4w9WgXcQ', list: null, parts: 1 });
+  assert.deepStrictEqual(Y.parseLine('BXDONE dQw4w9WgXcQ NA "C:\\\\V\\\\a [dQw4w9WgXcQ].mp4"'), { type: 'done', id: 'dQw4w9WgXcQ', list: null, file: 'C:\\V\\a [dQw4w9WgXcQ].mp4' });
   assert.deepStrictEqual(Y.parseLine('ERROR: [youtube] dQw4w9WgXcQ: Private video. Sign in if you\'ve been granted access to this video'), { type: 'error', id: 'dQw4w9WgXcQ', message: 'Private video. Sign in if you\'ve been granted access to this video' });
   assert.strictEqual(Y.parseLine('ERROR: unable to download video data: HTTP Error 403: Forbidden').id, null);
   assert.strictEqual(Y.parseLine('[Merger] Merging formats into "x.mp4"').type, 'postprocess');
   assert.strictEqual(Y.parseLine('[youtube] Extracting URL'), null);
+});
+
+test('recognises Instagram posts, reels, saved collections and profiles', () => {
+  assert.strictEqual(Y.classifyLink('https://www.instagram.com/reel/DAbCdEf123/').kind, 'video');
+  assert.strictEqual(Y.classifyLink('https://www.instagram.com/p/DAbCdEf123/?img_index=1').label, 'Instagram · Post');
+  assert.strictEqual(Y.classifyLink('https://www.instagram.com/pedro/saved/referencias/17890000000000000/').label, 'Instagram · Coleção referencias');
+  assert.strictEqual(Y.classifyLink('https://www.instagram.com/pedro/saved/all-posts/').kind, 'ig-collection');
+  assert.strictEqual(Y.classifyLink('https://www.instagram.com/pedro/').kind, 'ig-profile');
+  assert.strictEqual(Y.classifyLink('instagram.com/reel/abc').platform, 'instagram');
 });
 
 test('common errors are explained in Portuguese', () => {

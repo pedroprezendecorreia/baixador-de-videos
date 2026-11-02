@@ -1,8 +1,8 @@
 {
   "name": "youtube-baixador",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "Baixa todos os vídeos de um canal, aba ou playlist do YouTube para uma pasta do computador.",
+  "description": "Baixa vídeos do YouTube e do Instagram para uma pasta do computador, com MCP para Claude e Codex.",
   "author": "Pedro P. Rezende",
   "license": "UNLICENSED",
   "main": "src/main/main.cjs",
@@ -12,7 +12,9 @@
     "dist": "electron-builder --win --x64 --publish never"
   },
   "dependencies": {
-    "yauzl": "^3.4.0"
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "yauzl": "^3.4.0",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "electron": "^44.10.1",
@@ -65,6 +67,9 @@
         "private": true,
         "releaseType": "release"
       }
+    ],
+    "asarUnpack": [
+      "src/mcp/**"
     ]
   },
   "repository": {
