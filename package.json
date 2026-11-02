@@ -56,6 +56,19 @@
       "language": "1046",
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "pedroprezendecorreia",
+        "repo": "youtube-baixador",
+        "private": true,
+        "releaseType": "release"
+      }
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pedroprezendecorreia/youtube-baixador.git"
   }
 }
