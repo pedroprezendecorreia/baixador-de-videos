@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, powerSaveBlocker, nativeTheme } = require('electron');
 const { createTools } = require('./tools.cjs');
 const { createJob } = require('./job.cjs');
 const Y = require('./ytdlp.cjs');
@@ -57,7 +57,7 @@ function createWindow() {
     minWidth: 760,
     minHeight: 600,
     title: 'Baixador de Vídeos',
-    backgroundColor: '#F4F5F7',
+    backgroundColor: '#0F1115',
     icon: path.join(__dirname, '..', '..', 'build', 'icon.png'),
     show: !SELFTEST || !!SELFTEST.show,
     webPreferences: {
@@ -193,6 +193,7 @@ async function selfTest() {
 
 app.whenReady().then(() => {
   app.setAppUserModelId('io.github.pedroprezendecorreia.youtubebaixador');
+  nativeTheme.themeSource = 'dark'; // dark title bar and dialogs on Windows
   wire();
   createWindow();
   if (SELFTEST) selfTest().catch((e) => {

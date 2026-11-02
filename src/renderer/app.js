@@ -4,16 +4,16 @@ const $ = (id) => document.getElementById(id);
 const api = window.baixador;
 
 const ICONS = {
-  done: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#1E7A46" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Concluído"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
-  busy: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#1F5FD6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Baixando"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>',
-  spin: '<svg class="ico spin" viewBox="0 0 24 24" fill="none" stroke="#1F5FD6" stroke-width="2.4" stroke-linecap="round" role="img" aria-label="Em andamento"><path d="M12 3a9 9 0 1 1-9 9"/></svg>',
-  error: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2.4" stroke-linecap="round" role="img" aria-label="Erro"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5"/><path d="M12 16.2v.3"/></svg>',
-  wait: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#8A909C" stroke-width="2" stroke-linecap="round" role="img" aria-label="Na fila"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
-  skip: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#8A909C" stroke-width="2" stroke-linecap="round" role="img" aria-label="Pulado"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>',
-  okBig: '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1E7A46" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
-  warnBig: '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#B45309" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4"/><path d="M12 17.2v.3"/></svg>',
-  badBig: '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5"/><path d="M12 16.2v.3"/></svg>',
-  stopBig: '<svg width="28" height="28" viewBox="0 0 24 24" fill="#B45309" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+  done: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#3FB97A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Concluído"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  busy: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#7AA7FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Baixando"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>',
+  spin: '<svg class="ico spin" viewBox="0 0 24 24" fill="none" stroke="#7AA7FF" stroke-width="2.4" stroke-linecap="round" role="img" aria-label="Em andamento"><path d="M12 3a9 9 0 1 1-9 9"/></svg>',
+  error: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#F2675B" stroke-width="2.4" stroke-linecap="round" role="img" aria-label="Erro"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5"/><path d="M12 16.2v.3"/></svg>',
+  wait: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#6B7280" stroke-width="2" stroke-linecap="round" role="img" aria-label="Na fila"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  skip: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#6B7280" stroke-width="2" stroke-linecap="round" role="img" aria-label="Pulado"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>',
+  okBig: '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#3FB97A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  warnBig: '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#F0A33C" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4"/><path d="M12 17.2v.3"/></svg>',
+  badBig: '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#F2675B" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5"/><path d="M12 16.2v.3"/></svg>',
+  stopBig: '<svg width="28" height="28" viewBox="0 0 24 24" fill="#F0A33C" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
 };
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
