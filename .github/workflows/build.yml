@@ -3,7 +3,6 @@ name: Instalador do Windows
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -53,7 +52,7 @@ jobs:
       - name: Programa instalado, só áudio (MP3, usa o ffmpeg)
         run: node scripts/selftest.cjs --exe "${{ env.BX_EXE }}" --name mp3 --links "http://127.0.0.1:8766/clip2.mp4" --format mp3 --expect-done 1 --expect-ext .mp3
 
-      - name: Programa instalado, YouTube de verdade (2 vídeos de cada link)
+      - name: Programa instalado, YouTube de verdade (2 vídeos de cada link; o YouTube pode barrar a máquina do GitHub)
         id: youtube
         continue-on-error: true
         run: node scripts/selftest.cjs --exe "${{ env.BX_EXE }}" --name youtube --links "https://www.youtube.com/@DesignFromHuman/shorts|https://www.youtube.com/@DesignFromHuman/videos|https://www.youtube.com/playlist?list=PLJRXIx8DeooZNpJwVcUCBqSAVlNE7MB-b" --format 720 --limit 2 --expect-done 6
@@ -70,11 +69,14 @@ jobs:
             selftest/userdata/baixador.log
           if-no-files-found: warn
 
-      - name: Publicar versão
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publicar versão (quando a versão do package.json ainda não tem release)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          gh release view "v$ver" *> $null
+          if ($LASTEXITCODE -eq 0) { Write-Host "v$ver já publicada"; exit 0 }
           $setup = Get-ChildItem release -Filter 'Baixador-de-Videos-Setup-*.exe' | Select-Object -First 1
-          gh release create "${{ github.ref_name }}" $setup.FullName --title "Baixador de Vídeos ${{ github.ref_name }}" --notes-file RELEASE_NOTES.md
+          gh release create "v$ver" $setup.FullName --target "${{ github.sha }}" --title "Baixador de Vídeos $ver" --notes-file RELEASE_NOTES.md

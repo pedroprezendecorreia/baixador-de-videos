@@ -47,4 +47,4 @@ cd tests/fixtures && python -m http.server 8766 &
 BAIXADOR_TEST_YTDLP=/caminho/yt-dlp BAIXADOR_TEST_SITE=http://127.0.0.1:8766 npm test
 ```
 
-A cada push o GitHub Actions gera o instalador numa máquina Windows, instala, e roda o programa instalado de verdade (`scripts/selftest.cjs`): vídeos locais, MP3 e 2 vídeos de cada link do YouTube acima, com capturas de tela de cada etapa. Uma tag `vX.Y.Z` publica o instalador em Releases.
+A cada push o GitHub Actions gera o instalador numa máquina Windows, instala, e roda o programa instalado de verdade (`scripts/selftest.cjs`): vídeos locais, MP3 e 2 vídeos de cada link do YouTube acima, com capturas de tela de cada etapa. Quando a versão do `package.json` muda, o push na `main` publica o instalador em Releases. O teste com o YouTube de verdade costuma ser barrado na máquina do GitHub ("confirme que não é um robô", por ser IP de datacenter); por isso ele não bloqueia a publicação.
