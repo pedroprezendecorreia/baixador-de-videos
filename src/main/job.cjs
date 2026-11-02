@@ -193,14 +193,17 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
     markExisting(groups);
   }
 
+  // The audio alone (MP3) is remembered apart from the video, so one does not skip the other.
+  const hkey = (it) => historyKey(it) + (opts && opts.format === 'mp3' ? '#mp3' : '');
+
   function markExisting(groups) {
     if (!opts.skipExisting) return;
     for (const g of groups) {
-      if (history) for (const it of g.items) if (it.status === 'pending' && history.has(historyKey(it))) {
+      if (history) for (const it of g.items) if (it.status === 'pending' && history.has(hkey(it))) {
         it.status = 'exists';
         it.note = 'Já baixado antes';
       }
-      const have = Y.existingIds(g.folder);
+      const have = Y.existingIds(g.folder, opts.format === 'mp3');
       for (const it of g.items) if (it.status === 'pending' && have.has(it.id)) {
         it.status = 'exists';
         it.note = 'Já estava na pasta';
@@ -282,7 +285,7 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
         } catch {}
         it.size = again ? (it.size || 0) + (size || 0) : size;
         it.note = '';
-        if (history) history.add({ key: historyKey(it), title: it.title, url: it.url, file: ev.file, group: g.title });
+        if (history) history.add({ key: hkey(it), title: it.title, url: it.url, file: ev.file, group: g.title });
         if (!again) runFinished++;
         if (cur && cur.item === it) cur = null;
         state.current = null;

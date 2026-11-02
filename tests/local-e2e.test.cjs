@@ -109,3 +109,19 @@ test('the history skips videos downloaded before even after the files were moved
   s = await job.start({ links, folder, format: 'best', skipExisting: false, subfolders: false });
   assert.strictEqual(s.counts.done, 1);
 });
+
+test('the audio (MP3) of a video downloaded before is not skipped, and vice versa', { skip, timeout: 120000 }, async () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'bx-hmp3-'));
+  const { createHistory } = require('../src/main/history.cjs');
+  const history = createHistory(path.join(folder, '..', path.basename(folder) + '-h.jsonl'));
+  const job = createJob({ tools: tools(), history });
+  const links = `${SITE}/clip2.mp4`;
+  let s = await job.start({ links, folder, format: 'best', skipExisting: true, subfolders: false });
+  assert.strictEqual(s.counts.done, 1);
+  job.reset();
+  s = await job.start({ links, folder, format: 'mp3', skipExisting: true, subfolders: false });
+  assert.strictEqual(s.counts.done, 1, 'mp3 after mp4');
+  job.reset();
+  s = await job.start({ links, folder, format: 'mp3', skipExisting: true, subfolders: false });
+  assert.strictEqual(s.counts.exists, 1, 'mp3 again is skipped');
+});

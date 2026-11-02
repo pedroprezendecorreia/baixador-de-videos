@@ -377,7 +377,8 @@ async function listLink(exe, link, { jsRuntime = null, cookiesFile = null, onFou
 }
 
 /** Files already in the folder for a video id (named "... [id].ext" by this program). */
-function existingIds(folder) {
+/** audio: true → only audio files count (MP3 mode); false → only videos; undefined → any. */
+function existingIds(folder, audio) {
   const ids = new Set();
   let names = [];
   try {
@@ -387,8 +388,10 @@ function existingIds(folder) {
   }
   for (const n of names) {
     if (/\.(part|ytdl|temp|tmp)$/i.test(n) || /\.part-Frag/i.test(n) || /\.f\d+\.\w+$/.test(n)) continue;
-    const m = /\[([\w-]+)\]\.\w+$/.exec(n);
-    if (m) ids.add(m[1]);
+    const m = /\[([\w-]+)\]\.(\w+)$/.exec(n);
+    if (!m) continue;
+    const isAudio = /^(mp3|m4a|opus|ogg|wav|aac|flac)$/i.test(m[2]);
+    if (audio === undefined || audio === isAudio) ids.add(m[1]);
   }
   return ids;
 }
