@@ -1,0 +1,61 @@
+{
+  "name": "youtube-baixador",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Baixa todos os vídeos de um canal, aba ou playlist do YouTube para uma pasta do computador.",
+  "author": "Pedro P. Rezende",
+  "license": "UNLICENSED",
+  "main": "src/main/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.cjs",
+    "dist": "electron-builder --win --x64 --publish never"
+  },
+  "dependencies": {
+    "yauzl": "^3.4.0"
+  },
+  "devDependencies": {
+    "electron": "^44.10.1",
+    "electron-builder": "^26.18.0"
+  },
+  "productName": "Baixador de Vídeos",
+  "build": {
+    "appId": "io.github.pedroprezendecorreia.youtubebaixador",
+    "productName": "Baixador de Vídeos",
+    "executableName": "BaixadorDeVideos",
+    "artifactName": "Baixador-de-Videos-Setup-${version}.${ext}",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "src/**",
+      "build/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Baixador de Vídeos",
+      "installerLanguages": [
+        "pt_BR"
+      ],
+      "language": "1046",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

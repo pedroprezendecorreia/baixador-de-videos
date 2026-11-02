@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://i.ytimg.com data:; style-src 'self'; script-src 'self'">
+<title>Baixador de Vídeos</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="logo" aria-hidden="true">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>
+  </div>
+  <div class="brand">
+    <span class="name">Baixador de Vídeos</span>
+    <span class="sub" id="topSub">Canais, abas e playlists do YouTube</span>
+  </div>
+</header>
+
+<!-- 1. Pronto para baixar -->
+<main id="screenForm" class="screen">
+  <section class="card">
+    <label for="links" class="step">1. Cole os links</label>
+    <textarea id="links" rows="4" spellcheck="false" placeholder="https://www.youtube.com/@canal/videos&#10;https://www.youtube.com/@canal/shorts&#10;https://www.youtube.com/playlist?list=..."></textarea>
+    <div class="chips" id="chips" aria-live="polite"></div>
+    <span class="hint">Um link por linha. Vale canal, aba /videos ou /shorts, playlist ou um vídeo só.</span>
+  </section>
+  <div class="grid2">
+    <section class="card">
+      <span class="step">2. Escolha a pasta</span>
+      <div class="row">
+        <div class="path" id="folder" title=""></div>
+        <button class="btn" id="pickFolder" type="button">Escolher…</button>
+      </div>
+      <label class="check"><input type="checkbox" id="subfolders"> Criar uma subpasta para cada canal ou playlist</label>
+    </section>
+    <section class="card">
+      <label for="format" class="step">3. Formato</label>
+      <select id="format">
+        <option value="best">Vídeo MP4, melhor qualidade</option>
+        <option value="1080">Vídeo MP4, até 1080p</option>
+        <option value="720">Vídeo MP4, até 720p</option>
+        <option value="mp3">Só o áudio (MP3)</option>
+      </select>
+      <label class="check"><input type="checkbox" id="skipExisting"> Pular vídeos que já estão na pasta</label>
+    </section>
+  </div>
+  <div class="spacer"></div>
+  <div class="footer">
+    <span class="hint" id="formHint">Na primeira vez o programa baixa as ferramentas de download (cerca de 1 minuto).</span>
+    <button class="btn primary big" id="startBtn" type="button">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>
+      Baixar tudo
+    </button>
+  </div>
+</main>
+
+<!-- 2. Preparando / lendo a lista -->
+<main id="screenList" class="screen" hidden>
+  <section class="card head">
+    <div class="row between">
+      <div class="col">
+        <span class="title" id="listTitle">Procurando os vídeos…</span>
+        <span class="muted" id="listSub"></span>
+      </div>
+      <button class="btn" id="cancelList" type="button">Cancelar</button>
+    </div>
+    <div class="bar" id="listBar"><div class="fill indeterminate"></div></div>
+  </section>
+  <section class="card list" id="listRows"></section>
+  <div class="spacer"></div>
+  <span class="hint">Primeira vez neste computador: as ferramentas de download (yt-dlp e ffmpeg) são baixadas e guardadas antes de começar.</span>
+</main>
+
+<!-- 3. Baixando -->
+<main id="screenDl" class="screen" hidden>
+  <section class="card head">
+    <div class="row between">
+      <div class="col">
+        <span class="title" id="dlTitle">Baixando…</span>
+        <span class="muted" id="dlSub"></span>
+      </div>
+      <button class="btn danger" id="stopBtn" type="button">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+        Parar
+      </button>
+    </div>
+    <div class="row">
+      <div class="bar grow"><div class="fill" id="dlBar"></div></div>
+      <span class="pct" id="dlPct">0%</span>
+    </div>
+    <div class="current" id="current">
+      <div class="thumb"><img id="curThumb" alt=""><svg width="22" height="22" viewBox="0 0 24 24" fill="#FFFFFF" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></div>
+      <div class="col grow">
+        <span class="curTitle" id="curTitle"></span>
+        <div class="bar thin"><div class="fill" id="curBar"></div></div>
+        <span class="muted small" id="curInfo"></span>
+      </div>
+    </div>
+  </section>
+  <section class="card items">
+    <div class="items-scroll" id="items"></div>
+    <div class="items-foot">
+      <button class="link" id="toggleLog" type="button" aria-expanded="false">Mostrar detalhes técnicos</button>
+      <span class="hint">Pode minimizar a janela: o download continua.</span>
+    </div>
+  </section>
+</main>
+
+<!-- 4. Concluído / parado / erro -->
+<main id="screenDone" class="screen" hidden>
+  <section class="card summary" id="summary">
+    <div class="badge" id="sumBadge"></div>
+    <div class="col grow">
+      <span class="title big" id="sumTitle"></span>
+      <span class="muted" id="sumSub"></span>
+    </div>
+    <button class="btn primary big" id="openFolder" type="button">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+      Abrir pasta
+    </button>
+  </section>
+  <div class="groups" id="groups"></div>
+  <section class="card errors" id="errors" hidden></section>
+  <div class="spacer"></div>
+  <div class="footer end">
+    <button class="link" id="toggleLog2" type="button">Mostrar detalhes técnicos</button>
+    <div class="grow"></div>
+    <button class="btn big" id="retryBtn" type="button">Tentar de novo o que falhou</button>
+    <button class="btn big" id="againBtn" type="button">Baixar outros links</button>
+  </div>
+</main>
+
+<!-- detalhes técnicos -->
+<div class="logpane" id="logPane" hidden>
+  <div class="row between">
+    <span class="step">Detalhes técnicos</span>
+    <div class="row">
+      <button class="btn" id="openLog" type="button">Abrir arquivo de log</button>
+      <button class="btn" id="closeLog" type="button">Fechar</button>
+    </div>
+  </div>
+  <pre id="log"></pre>
+</div>
+
+<div class="toast" id="toast" role="alert" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
