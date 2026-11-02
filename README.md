@@ -34,7 +34,7 @@ Com o programa aberto há um servidor MCP em `http://127.0.0.1:47890/mcp` (só e
 A forma mais simples é usar o próprio programa como ponte, que o abre sozinho se estiver fechado:
 
 ```bash
-claude mcp add --scope user baixador -- "%LOCALAPPDATA%\Programs\BaixadorDeVideos\BaixadorDeVideos.exe" --mcp
+claude mcp add --scope user baixador -- "<pasta onde o programa foi instalado>\BaixadorDeVideos.exe" --mcp
 ```
 
 A janela **Usar com IA** mostra esse comando com o caminho certo, o JSON do Claude Desktop e o trecho do `config.toml` do Codex.
