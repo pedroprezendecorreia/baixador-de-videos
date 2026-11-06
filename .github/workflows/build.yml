@@ -24,8 +24,13 @@ jobs:
       - name: Instalar dependências
         run: npm ci
 
-      - name: Testes
+      - name: Testes (inclui o login pelo Chrome, sem tela)
+        env:
+          BAIXADOR_TEST_CHROME: C:\Program Files\Google\Chrome\Application\chrome.exe
         run: npm test
+
+      - name: Cookies do navegador entram na sessão do programa
+        run: npx electron scripts/cookie-check.cjs
 
       - name: Gerar o instalador
         run: npm run dist

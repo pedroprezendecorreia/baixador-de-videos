@@ -21,7 +21,7 @@ O programa mostra o que está fazendo o tempo todo: quantos vídeos encontrou, q
 
 ## Instagram e YouTube conectados (opcional)
 
-As contas ficam numa sessão do próprio programa (você entra no site de verdade; a senha não passa pelo programa) e servem **só para listar**: as coleções salvas do Instagram e playlists privadas do YouTube. Cada vídeo é baixado pelo link público, sem a conta, para não arriscar bloqueio. Posts de perfis privados não dão para baixar assim e aparecem como pulados.
+Para entrar, o programa abre o Chrome ou o Edge do computador numa janela separada (perfil próprio, sem seus favoritos nem outras contas); quando você termina de entrar, ele copia a sessão para o programa e fecha o navegador. A senha não passa pelo programa. As contas e servem **só para listar**: as coleções salvas do Instagram e playlists privadas do YouTube. Cada vídeo é baixado pelo link público, sem a conta, para não arriscar bloqueio. Posts de perfis privados não dão para baixar assim e aparecem como pulados.
 
 ## Histórico
 

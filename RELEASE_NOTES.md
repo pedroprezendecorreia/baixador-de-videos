@@ -1,5 +1,5 @@
-Versão 1.1.1: conserta o login do Instagram.
+Versão 1.1.2: entrar no Instagram (e no YouTube) pelo navegador.
 
-- A janela de login travava depois do "Não sou um robô". Agora ela se apresenta ao Instagram como o Chrome que realmente é (antes dizia ser uma versão antiga, o que deixava a verificação desconfiada) e deixa abrir as janelas extras que a verificação usa.
-- A janela de login ficou maior, e se uma página travar dá para apertar F5 para recarregar ou Alt+← para voltar.
-- Vale também para o login opcional do YouTube.
+- O Instagram travava o login feito dentro da janela do programa, logo depois do "Não sou um robô". Agora "Conectar Instagram" abre o Chrome ou o Edge do seu computador, numa janela separada da sua (sem seus favoritos nem outras contas), só para você entrar. Assim que entra, ela fecha sozinha e o programa passa a ver as suas coleções.
+- A conta continua sendo usada só para listar os posts; os vídeos são baixados sem ela.
+- Se preferir, ainda dá para escolher "Usar a janela do programa".

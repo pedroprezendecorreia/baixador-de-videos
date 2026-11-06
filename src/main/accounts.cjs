@@ -5,12 +5,13 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { BrowserWindow, session } = require('electron');
+const { BrowserWindow, session, dialog, app } = require('electron');
+const B = require('./browser-login.cjs');
 const { createInstagram } = require('./instagram.cjs');
 
 const SITES = {
-  instagram: { partition: 'persist:instagram', login: 'https://www.instagram.com/accounts/login/', domain: 'instagram.com', loggedCookie: 'sessionid', title: 'Conectar Instagram' },
-  youtube: { partition: 'persist:youtube', login: 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F', domain: 'youtube.com', loggedCookie: 'SAPISID', title: 'Conectar YouTube' },
+  instagram: { partition: 'persist:instagram', login: 'https://www.instagram.com/accounts/login/', domain: 'instagram.com', loggedCookie: 'sessionid', title: 'Conectar Instagram', label: 'Instagram', domains: ['instagram.com'] },
+  youtube: { partition: 'persist:youtube', login: 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F', domain: 'youtube.com', loggedCookie: 'SAPISID', title: 'Conectar YouTube', label: 'YouTube', domains: ['youtube.com', 'google.com'] },
 };
 // The browser inside the program, presented as the plain Chrome it is: the Chrome version must
 // match what the page can see in its client hints, or Meta and Google treat the login as suspect.
@@ -90,7 +91,64 @@ function createAccounts({ parent = () => null, log = () => {}, onChange = () => 
   }
 
   /** Opens the site's own login page; resolves when signed in (window closes by itself) or closed. */
-  function login(site) {
+  /**
+   * Signs in with the computer's own browser (Edge or Chrome) when there is one: Instagram and
+   * Google often stall a login inside an app window. Falls back to the program's own window.
+   */
+  async function login(site) {
+    const cfg = SITES[site];
+    const browser = B.findBrowser();
+    if (browser) {
+      const r = await dialog.showMessageBox(parent() || undefined, {
+        type: 'info',
+        buttons: [`Abrir o ${browser.name}`, 'Cancelar', 'Usar a janela do programa'],
+        defaultId: 0,
+        cancelId: 1,
+        title: cfg.title,
+        message: `Entre no ${cfg.label} pelo ${browser.name}`,
+        detail: `Vai abrir uma janela do ${browser.name} separada da sua (sem seus favoritos nem outras contas), só para você entrar no ${cfg.label}. Assim que entrar, ela fecha sozinha e o programa passa a ver ${site === 'instagram' ? 'as suas coleções' : 'as suas playlists privadas'}.`,
+      });
+      if (r.response === 1) return status()[site];
+      if (r.response === 0) return loginInBrowser(site, browser);
+    }
+    return loginInWindow(site);
+  }
+
+  async function loginInBrowser(site, browser) {
+    const cfg = SITES[site];
+    try {
+      const cookies = await B.loginWithBrowser({
+        exe: browser.exe,
+        profileDir: path.join(app.getPath('userData'), 'navegador', site),
+        url: cfg.login,
+        domains: cfg.domains,
+        doneCookie: { domain: cfg.domain, name: cfg.loggedCookie },
+        log,
+      });
+      if (cookies) {
+        let n = 0;
+        for (const c of cookies) {
+          try {
+            await ses(site).cookies.set(B.toElectronCookie(c));
+            n++;
+          } catch (e) {
+            log(`cookie ${c.name}: ${e.message}`);
+          }
+        }
+        await ses(site).cookies.flushStore().catch(() => {});
+        log(`login ${site} pelo ${browser.name}: ${n} cookies`);
+      } else log(`login ${site} pelo ${browser.name}: fechado sem entrar`);
+    } catch (err) {
+      log(`login ${site} pelo navegador: ${err.message}`);
+      await dialog.showMessageBox(parent() || undefined, { type: 'warning', title: cfg.title, message: `Não deu para abrir o ${browser.name}`, detail: err.message + '\n\nVou abrir a janela de login do próprio programa.' });
+      return loginInWindow(site);
+    }
+    await refresh(site).catch(() => {});
+    onChange(status());
+    return status()[site];
+  }
+
+  function loginInWindow(site) {
     const cfg = SITES[site];
     return new Promise((resolve) => {
       const w = new BrowserWindow({
