@@ -12,11 +12,24 @@ const SITES = {
   instagram: { partition: 'persist:instagram', login: 'https://www.instagram.com/accounts/login/', domain: 'instagram.com', loggedCookie: 'sessionid', title: 'Conectar Instagram' },
   youtube: { partition: 'persist:youtube', login: 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F', domain: 'youtube.com', loggedCookie: 'SAPISID', title: 'Conectar YouTube' },
 };
-// A normal desktop browser, so the sites show their usual login page.
-const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+// The browser inside the program, presented as the plain Chrome it is: the Chrome version must
+// match what the page can see in its client hints, or Meta and Google treat the login as suspect.
+function browserUA() {
+  const major = String(process.versions.chrome || '').split('.')[0] || '140';
+  const platform = process.platform === 'win32' ? 'Windows NT 10.0; Win64; x64' : process.platform === 'darwin' ? 'Macintosh; Intel Mac OS X 10_15_7' : 'X11; Linux x86_64';
+  return `Mozilla/5.0 (${platform}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
+}
 
 function createAccounts({ parent = () => null, log = () => {}, onChange = () => {}, fake = null }) {
-  const ses = (site) => session.fromPartition(SITES[site].partition);
+  const UA = browserUA();
+  const ses = (site) => {
+    const sp = session.fromPartition(SITES[site].partition);
+    if (!sp.__uaSet) {
+      sp.setUserAgent(UA);
+      sp.__uaSet = true;
+    }
+    return sp;
+  };
   const info = { instagram: { connected: false, username: null }, youtube: { connected: false, username: null } };
 
   async function cookie(site, name) {
@@ -81,20 +94,33 @@ function createAccounts({ parent = () => null, log = () => {}, onChange = () => 
     const cfg = SITES[site];
     return new Promise((resolve) => {
       const w = new BrowserWindow({
-        width: 520,
-        height: 760,
+        width: 1000,
+        height: 820,
+        minWidth: 480,
+        minHeight: 600,
         parent: parent() || undefined,
         modal: false,
         title: `${cfg.title} · Baixador de Vídeos`,
-        backgroundColor: '#0F1115',
+        backgroundColor: '#FFFFFF',
         autoHideMenuBar: true,
-        webPreferences: { partition: cfg.partition, sandbox: true, contextIsolation: true, nodeIntegration: false },
+        webPreferences: { session: ses(site), contextIsolation: true, nodeIntegration: false },
       });
       w.webContents.setUserAgent(UA);
-      w.webContents.setWindowOpenHandler(({ url }) => {
-        w.loadURL(url);
-        return { action: 'deny' };
+      w.on('page-title-updated', (e) => e.preventDefault());
+      // There is no menu, so F5 reloads and Alt+← goes back if a page gets stuck.
+      w.webContents.on('before-input-event', (e, i) => {
+        if (i.type !== 'keyDown') return;
+        if (i.key === 'F5') w.webContents.reload();
+        else if (i.alt && i.key === 'ArrowLeft' && w.webContents.navigationHistory.canGoBack()) w.webContents.navigationHistory.goBack();
       });
+      // Login pages sometimes open a second window (security checks, "continue with…") and talk
+      // back to the first one; they must open as real windows of the same session for that to work.
+      w.webContents.setWindowOpenHandler(() => ({
+        action: 'allow',
+        overrideBrowserWindowOptions: { width: 600, height: 760, parent: w, autoHideMenuBar: true, backgroundColor: '#FFFFFF', webPreferences: { session: ses(site), contextIsolation: true, nodeIntegration: false } },
+      }));
+      w.webContents.on('did-create-window', (child) => child.webContents.setUserAgent(UA));
+      w.webContents.on('did-navigate', (_e, url) => log(`login ${site}: ${url.split('?')[0]}`));
       let finished = false;
       const check = async () => {
         if (finished) return;
