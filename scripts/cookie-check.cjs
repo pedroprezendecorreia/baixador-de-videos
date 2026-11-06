@@ -24,8 +24,9 @@ app.whenReady().then(async () => {
       console.log(`FAIL set ${c.name}@${c.domain}: ${e.message}`);
     }
   }
-  const ig = (await s.cookies.get({ domain: 'instagram.com' })).map((c) => c.name).sort();
-  const yt = (await s.cookies.get({ domain: 'youtube.com' })).map((c) => c.name);
+  // What a request to the site would carry (host-only cookies included).
+  const ig = (await s.cookies.get({ url: 'https://www.instagram.com/' })).map((c) => c.name).sort();
+  const yt = (await s.cookies.get({ url: 'https://www.youtube.com/' })).map((c) => c.name);
   console.log('instagram.com:', ig.join(', '), '| youtube.com:', yt.join(', '));
   if (ig.join() !== 'csrftoken,ds_user_id,mid,sessionid' || yt.join() !== 'SAPISID') bad++;
   console.log(bad ? 'cookie-check FAILED' : 'cookie-check passed');
