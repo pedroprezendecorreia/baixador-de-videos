@@ -56,17 +56,31 @@ function createAccounts({ parent = () => null, log = () => {}, onChange = () => 
   function igPageSession() {
     const v = via('instagram');
     if (!v) return null;
-    if (!igPage) igPage = B.createPageSession({ exe: v.exe, profileDir: profileDir('instagram'), origin: 'https://www.instagram.com', userAgent: v.userAgent, log });
+    if (!igPage)
+      igPage = B.createPageSession({
+        exe: v.exe,
+        profileDir: profileDir('instagram'),
+        origin: 'https://www.instagram.com',
+        userAgent: v.userAgent,
+        doneCookie: SITES.instagram.loggedCookie,
+        // If the browser profile lost the login, use the cookies the program kept from it.
+        seedCookies: async () => (await ses('instagram').cookies.get({})).filter((c) => /(^|\.)instagram\.com$/.test(c.domain)).map(B.fromElectronCookie),
+        csrf: { cookie: 'csrftoken', header: 'X-CSRFToken' },
+        log,
+      });
     return igPage;
   }
 
-  function interpret(status, text, url) {
-    if (status !== 200) log(`instagram ${status} ${url.replace(/^https:\/\/www\.instagram\.com/, '').split('?')[0]}: ${String(text).replace(/\s+/g, ' ').slice(0, 300)}`);
-    if (status === 429) throw new Error('O Instagram pediu uma pausa. Tente de novo em alguns minutos.');
+  function interpret(status, text, url, finalUrl) {
+    const short = (u) => String(u || '').replace(/^https:\/\/www\.instagram\.com/, '').split('?')[0];
     let d = null;
     try {
       d = JSON.parse(text);
     } catch {}
+    // Anything but data is logged, so the reason for a refusal can be seen.
+    if (status !== 200 || !d || d.status === 'fail')
+      log(`instagram ${status} ${short(url)}${finalUrl && short(finalUrl) !== short(url) ? ` -> ${short(finalUrl)}` : ''}: ${String(text).replace(/\s+/g, ' ').slice(0, 300)}`);
+    if (status === 429) throw new Error('O Instagram pediu uma pausa. Tente de novo em alguns minutos.');
     if (status === 401 || status === 403) return { status: 'fail', message: (d && d.message) || 'login_required', require_login: (d && d.require_login) !== false };
     // An HTML page instead of data means the session ended.
     return d || { status: 'fail', message: 'login_required', require_login: true };
@@ -76,12 +90,12 @@ function createAccounts({ parent = () => null, log = () => {}, onChange = () => 
     const page = igPageSession();
     if (page) {
       const r = await page.getJson(url, headers);
-      return interpret(r.status, r.text, url);
+      return interpret(r.status, r.text, url, r.url);
     }
     // Without the browser: the program's own session, with the cookies sent explicitly.
     const jar = await ses('instagram').cookies.get({ url });
     const res = await ses('instagram').fetch(url, { headers: { ...headers, 'User-Agent': UA, Cookie: jar.map((c) => `${c.name}=${c.value}`).join('; ') }, redirect: 'follow' });
-    return interpret(res.status, await res.text(), url);
+    return interpret(res.status, await res.text(), url, res.url);
   }
 
   const instagram = fake

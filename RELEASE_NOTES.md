@@ -1,5 +1,6 @@
-Versão 1.1.3: as coleções do Instagram aparecem depois de conectar.
+Versão 1.1.4: mais uma correção para as coleções do Instagram.
 
-- Na 1.1.2 o login pelo navegador funcionava, mas o Instagram recusava os pedidos do programa ("pediu para entrar de novo"), porque eles não vinham do mesmo navegador do login. Agora a lista de coleções e de posts é lida pelo próprio Chrome/Edge do login, aberto escondido, sem janela, como se fosse a página do Instagram pedindo.
-- Quem já conectou na 1.1.2 não precisa entrar de novo.
-- Se o Instagram recusar algo, o motivo fica registrado em "Mostrar detalhes técnicos" > "Abrir arquivo de log".
+- O Chrome/Edge escondido que lê as coleções agora se apresenta ao Instagram exatamente como o navegador normal (inclusive nas informações que o navegador manda sobre si mesmo), e usa o código de segurança (CSRF) que o próprio Instagram deu a ele.
+- Se o perfil do navegador tiver perdido o login, o programa coloca nele os cookies que guardou quando você entrou.
+- O log agora registra também quando o Instagram responde com uma página em vez de dados, e para onde ele redirecionou. Fica em "Mostrar detalhes técnicos" > "Abrir arquivo de log".
+- Não precisa conectar de novo.

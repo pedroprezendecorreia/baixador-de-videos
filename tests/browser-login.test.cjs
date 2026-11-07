@@ -30,6 +30,18 @@ test('DevTools cookies become Electron cookies', () => {
   assert.ok(!('domain' in c) && !('expirationDate' in c));
 });
 
+test('Electron cookies become DevTools cookies, and the browser presents itself as Chrome or Edge', () => {
+  const d = B.fromElectronCookie({ name: 'sessionid', value: 'v', domain: '.instagram.com', hostOnly: false, path: '/', secure: true, httpOnly: true, expirationDate: 2e9, sameSite: 'no_restriction' });
+  assert.deepStrictEqual(d, { name: 'sessionid', value: 'v', domain: '.instagram.com', path: '/', secure: true, httpOnly: true, expires: 2e9, sameSite: 'None' });
+  const h = B.fromElectronCookie({ name: 'x', value: 'y', domain: 'www.instagram.com', hostOnly: true, path: '/' });
+  assert.strictEqual(h.url, 'https://www.instagram.com/');
+  assert.ok(!('domain' in h));
+  const m = B.uaMetadata('HeadlessChrome/142.0.7444.60', 'C:/x/chrome.exe');
+  assert.deepStrictEqual(m.brands.map((b) => b.brand + ' ' + b.version), ['Not)A;Brand 8', 'Chromium 142', 'Google Chrome 142']);
+  assert.strictEqual(m.fullVersion, '142.0.7444.60');
+  assert.strictEqual(B.uaMetadata('HeadlessChrome/142.0.1.2', 'C:/x/msedge.exe').brands[2].brand, 'Microsoft Edge');
+});
+
 test('waits for the login cookie in the real browser, then closes it', { skip: CHROME ? false : 'set BAIXADOR_TEST_CHROME', timeout: 90000 }, async () => {
   const srv = http.createServer((req, res) => {
     if (req.url === '/login') {
@@ -39,7 +51,7 @@ test('waits for the login cookie in the real browser, then closes it', { skip: C
       res.writeHead(200, { 'content-type': 'text/plain' }).end('User-agent: *');
     } else if (req.url === '/api/me') {
       const logged = /sessionid=abc123/.test(req.headers.cookie || '');
-      res.writeHead(logged ? 200 : 401, { 'content-type': 'application/json' }).end(JSON.stringify(logged ? { user: 'pedro', ua: req.headers['user-agent'], app: req.headers['x-ig-app-id'] || null } : { message: 'login_required' }));
+      res.writeHead(logged ? 200 : 401, { 'content-type': 'application/json' }).end(JSON.stringify(logged ? { user: 'pedro', ua: req.headers['user-agent'], app: req.headers['x-ig-app-id'] || null, csrf: req.headers['x-csrftoken'] || null, ch: req.headers['sec-ch-ua'] || '' } : { message: 'login_required' }));
     } else res.writeHead(404).end();
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
@@ -64,13 +76,18 @@ test('waits for the login cookie in the real browser, then closes it', { skip: C
 
     // Later, the same profile is opened without a window and asks the site from inside its page.
     const origin = `http://127.0.0.1:${srv.address().port}`;
-    const page = B.createPageSession({ exe: CHROME, profileDir, origin, userAgent: 'Mozilla/5.0 TesteUA Chrome/999.0.0.0', extraArgs: ['--no-sandbox'] });
+    const page = B.createPageSession({ exe: CHROME, profileDir, origin, userAgent: 'Mozilla/5.0 TesteUA Chrome/999.0.0.0', doneCookie: 'sessionid', csrf: { cookie: 'csrftoken', header: 'X-CSRFToken' }, extraArgs: ['--no-sandbox'] });
     try {
       const r = await page.getJson(origin + '/api/me', { 'X-IG-App-ID': '936619743392459' });
       assert.strictEqual(r.status, 200, r.text);
       const d = JSON.parse(r.text);
       assert.deepStrictEqual([d.user, d.app], ['pedro', '936619743392459']);
       assert.match(d.ua, /TesteUA/);
+      // The CSRF header comes from the page's own cookie; the Client Hints say Google Chrome.
+      assert.strictEqual(d.csrf, 't1');
+      assert.match(d.ch, /Google Chrome/);
+      assert.ok(!/Headless/i.test(d.ch), d.ch);
+      assert.strictEqual(r.url, origin + '/api/me');
       assert.strictEqual(JSON.parse((await page.getJson(origin + '/api/me')).text).user, 'pedro');
     } finally {
       page.close();
@@ -84,6 +101,25 @@ test('waits for the login cookie in the real browser, then closes it', { skip: C
       assert.ok(!/Headless/.test(d.ua) && /Chrome\//.test(d.ua), d.ua);
     } finally {
       page2.close();
+    }
+    // A profile that lost the login gets the cookies the program kept.
+    const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'bx-prof-'));
+    const logs = [];
+    const page3 = B.createPageSession({
+      exe: CHROME,
+      profileDir: empty,
+      origin,
+      doneCookie: 'sessionid',
+      seedCookies: async () => [B.fromElectronCookie({ name: 'sessionid', value: 'abc123', domain: '127.0.0.1', hostOnly: false, path: '/' })],
+      extraArgs: ['--no-sandbox'],
+      log: (l) => logs.push(l),
+    });
+    try {
+      const d = JSON.parse((await page3.getJson(origin + '/api/me')).text);
+      assert.strictEqual(d.user, 'pedro');
+      assert.ok(logs.some((l) => /sem sessionid/.test(l)) && logs.some((l) => /1 cookies do programa/.test(l)), logs.join('\n'));
+    } finally {
+      page3.close();
     }
   } finally {
     srv.close();
