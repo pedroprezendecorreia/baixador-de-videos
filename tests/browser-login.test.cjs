@@ -45,7 +45,7 @@ test('Electron cookies become DevTools cookies, and the browser presents itself 
 test('waits for the login cookie in the real browser, then closes it', { skip: CHROME ? false : 'set BAIXADOR_TEST_CHROME', timeout: 90000 }, async () => {
   const srv = http.createServer((req, res) => {
     if (req.url === '/login') {
-      res.writeHead(200, { 'content-type': 'text/html', 'set-cookie': 'csrftoken=t1; Path=/' });
+      res.writeHead(200, { 'content-type': 'text/html', 'set-cookie': 'csrftoken=t1; Path=/; Max-Age=3600' });
       res.end('<script>setTimeout(()=>{document.cookie="sessionid=abc123; path=/; max-age=3600"},1500)</script>entrando');
     } else if (req.url === '/robots.txt') {
       res.writeHead(200, { 'content-type': 'text/plain' }).end('User-agent: *');
