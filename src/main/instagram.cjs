@@ -81,13 +81,97 @@ function postItem(media) {
   };
 }
 
-function createInstagram({ getJson, getCsrf = async () => '', getUserId = async () => null, pause = [3000, 8000], log = () => {} }) {
+/**
+ * The collections shown on the "Salvos" page (instagram.com/<user>/saved/), from its links:
+ * [{ href, text, cover }] as read from the page. "Todos os salvos" is added by collections().
+ */
+function collectionsFromLinks(links) {
+  const out = [];
+  const seen = new Set();
+  for (const l of links || []) {
+    const c = parseCollectionLink(new URL(l.href, BASE).href);
+    if (!c || c.id === ALL || seen.has(c.id)) continue;
+    seen.add(c.id);
+    // The tile shows the collection's name; the link only has it in lower case with dashes.
+    const text = String(l.text || '').split('\n').map((t) => t.trim()).filter(Boolean)[0];
+    out.push({ id: c.id, name: text || c.name.replace(/-/g, ' '), count: null, cover: l.cover || null });
+  }
+  return out;
+}
+
+/** The ids of the collections a saved post is in (the saved feed tells it for each post). */
+function savedIn(it) {
+  const m = it.media || it;
+  return (it.saved_collection_ids || m.saved_collection_ids || []).map(String);
+}
+
+/**
+ * - getJson(url, headers): a logged-in GET → parsed data ({ status: 'fail', gone: true } when
+ *   Instagram no longer has that address).
+ * - getUsername(): the signed-in user's name, read from the site (optional).
+ * - readSavedPage(username): the links of the "Salvos" page (optional): Instagram retired the
+ *   address that listed the collections, so they are read from the page itself.
+ */
+// Runs in the Instagram tab: the signed-in user's name. First the profile form's data; then the
+// home page, where the user's own id appears next to their name.
+function findUsernameJs(id) {
+  return `(async () => {
+    const H = { 'X-IG-App-ID': '936619743392459', 'X-Requested-With': 'XMLHttpRequest' };
+    const m = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
+    if (m) H['X-CSRFToken'] = decodeURIComponent(m[1]);
+    try {
+      const r = await fetch('/api/v1/accounts/edit/web_form_data/', { credentials: 'include', headers: H });
+      if (r.ok) { const d = await r.json(); if (d && d.form_data && d.form_data.username) return d.form_data.username; }
+    } catch (e) {}
+    const id = ${JSON.stringify(String(id || ''))};
+    if (!id) return null;
+    const html = await (await fetch('/', { credentials: 'include' })).text();
+    const re = /"username":"([A-Za-z0-9._]{1,30})"/g;
+    let best = null;
+    for (let i = html.indexOf('"' + id + '"'); i >= 0; i = html.indexOf('"' + id + '"', i + 1)) {
+      const start = Math.max(0, i - 400);
+      const win = html.slice(start, i + 400);
+      let mm; re.lastIndex = 0;
+      while ((mm = re.exec(win))) { const d = Math.abs(start + mm.index - i); if (!best || d < best.d) best = { d, u: mm[1] }; }
+    }
+    return best ? best.u : null;
+  })()`;
+}
+
+// Runs in the "Salvos" page: waits for the collection tiles, scrolls until no new ones appear,
+// and returns each tile's link, text and picture.
+const SAVED_LINKS_JS = `(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const found = new Map();
+  let same = 0;
+  for (let i = 0; i < 120; i++) {
+    const before = found.size;
+    for (const a of document.querySelectorAll('a[href*="/saved/"]')) {
+      const href = a.getAttribute('href');
+      if (found.has(href)) continue;
+      const img = a.querySelector('img');
+      let cover = img ? img.currentSrc || img.src : null;
+      if (!cover) for (const el of a.querySelectorAll('*')) {
+        const m = String((el.style && el.style.backgroundImage) || '').match(/url\\("?(.*?)"?\\)/);
+        if (m) { cover = m[1]; break; }
+      }
+      found.set(href, { href, text: a.innerText || a.getAttribute('aria-label') || '', cover });
+    }
+    window.scrollTo(0, document.body.scrollHeight);
+    if (found.size > 0 && found.size === before) { if (++same >= 6) break; } else same = 0;
+    await sleep(500);
+  }
+  return { url: location.href, title: document.title, links: [...found.values()] };
+})()`;
+
+function createInstagram({ getJson, getCsrf = async () => '', getUserId = async () => null, getUsername = null, readSavedPage = null, pause = [3000, 8000], log = () => {} }) {
   const wait = () => sleep(pause[0] + Math.random() * (pause[1] - pause[0]));
 
   async function get(path) {
     const data = await getJson(BASE + path, headers(await getCsrf()));
     if (data && data.status === 'fail') {
       const msg = data.message || 'falhou';
+      if (data.gone) throw Object.assign(new Error('Instagram: endereço desativado'), { code: 'gone' });
       if (/login_required|checkpoint|challenge/i.test(msg) || data.require_login) throw Object.assign(new Error('O Instagram pediu para entrar de novo. Clique em Conectar Instagram.'), { code: 'login' });
       throw new Error('Instagram: ' + msg);
     }
@@ -97,6 +181,16 @@ function createInstagram({ getJson, getCsrf = async () => '', getUserId = async 
   async function me() {
     const id = await getUserId();
     if (!id) return null;
+    let username = null;
+    if (getUsername) {
+      try {
+        username = await getUsername();
+      } catch (err) {
+        log('instagram usuário: ' + err.message);
+        if (err.code === 'login') return null;
+      }
+    }
+    if (username) return { id, username };
     try {
       const d = await get(`/api/v1/users/${id}/info/`);
       return { id, username: d && d.user ? d.user.username : null };
@@ -109,6 +203,22 @@ function createInstagram({ getJson, getCsrf = async () => '', getUserId = async 
 
   /** The user's collections, "Todos os salvos" first. */
   async function collections() {
+    let out;
+    try {
+      out = await collectionsFromApi();
+    } catch (err) {
+      if (err.code !== 'gone' || !readSavedPage) throw err;
+      const user = (await me()) || {};
+      if (!user.username) throw new Error('Não deu para saber o seu nome de usuário no Instagram para abrir a página de salvos.');
+      out = collectionsFromLinks(await readSavedPage(user.username));
+      log(`instagram: ${out.length} coleções lidas da página de salvos`);
+    }
+    out.sort((a, b) => (a.id === ALL ? -1 : b.id === ALL ? 1 : 0));
+    if (!out.some((c) => c.id === ALL)) out.unshift({ id: ALL, name: 'Todos os salvos', count: null, cover: null });
+    return out;
+  }
+
+  async function collectionsFromApi() {
     const out = [];
     let maxId = '';
     for (let page = 0; page < 20; page++) {
@@ -122,23 +232,34 @@ function createInstagram({ getJson, getCsrf = async () => '', getUserId = async 
       maxId = d.next_max_id;
       await wait();
     }
-    out.sort((a, b) => (a.id === ALL ? -1 : b.id === ALL ? 1 : 0));
-    if (!out.some((c) => c.id === ALL)) out.unshift({ id: ALL, name: 'Todos os salvos', count: null, cover: null });
     return out;
   }
 
   /** Every post of a collection, page by page (onPage(countSoFar) after each page). */
-  async function collectionPosts(id, { onPage = () => {}, shouldStop = () => false } = {}) {
-    const path = id === ALL ? '/api/v1/feed/saved/posts/' : `/api/v1/feed/collection/${encodeURIComponent(id)}/posts/`;
+  async function collectionPosts(id, opts = {}) {
+    if (id === ALL) return feed('/api/v1/feed/saved/posts/', null, opts);
+    try {
+      return await feed(`/api/v1/feed/collection/${encodeURIComponent(id)}/posts/`, null, opts);
+    } catch (err) {
+      if (err.code !== 'gone') throw err;
+      // Instagram retired the address of a collection's posts: go through every saved post and
+      // keep the ones in this collection (each saved post says which collections it is in).
+      log(`instagram: coleção ${id} lida pela lista de todos os salvos`);
+      return feed('/api/v1/feed/saved/posts/', (it) => savedIn(it).includes(String(id)), opts);
+    }
+  }
+
+  async function feed(path, keep, { onPage = () => {}, shouldStop = () => false } = {}) {
     const items = [];
     const seen = new Set();
     let maxId = '';
-    for (let page = 0; page < 500; page++) {
+    for (let page = 0; page < 1000; page++) {
       if (shouldStop()) break;
       const d = await get(path + (maxId ? '?max_id=' + encodeURIComponent(maxId) : ''));
       for (const it of d.items || []) {
         const media = it.media || it;
         if (!media || !media.code || seen.has(media.code)) continue;
+        if (keep && !keep(it)) continue;
         seen.add(media.code);
         items.push(postItem(media));
       }
@@ -179,4 +300,4 @@ function createInstagram({ getJson, getCsrf = async () => '', getUserId = async 
   return { me, collections, collectionPosts, resolve };
 }
 
-module.exports = { createInstagram, parseCollectionLink, collectionLink, postItem, hasVideo, ALL };
+module.exports = { createInstagram, findUsernameJs, SAVED_LINKS_JS, parseCollectionLink, collectionLink, collectionsFromLinks, postItem, hasVideo, ALL };

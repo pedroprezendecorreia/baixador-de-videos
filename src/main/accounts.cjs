@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { BrowserWindow, session, dialog, app } = require('electron');
 const B = require('./browser-login.cjs');
-const { createInstagram } = require('./instagram.cjs');
+const { createInstagram, findUsernameJs, SAVED_LINKS_JS } = require('./instagram.cjs');
 
 const SITES = {
   instagram: { partition: 'persist:instagram', login: 'https://www.instagram.com/accounts/login/', domain: 'instagram.com', loggedCookie: 'sessionid', title: 'Conectar Instagram', label: 'Instagram', domains: ['instagram.com'] },
@@ -81,6 +81,8 @@ function createAccounts({ parent = () => null, log = () => {}, onChange = () => 
     if (status !== 200 || !d || d.status === 'fail')
       log(`instagram ${status} ${short(url)}${finalUrl && short(finalUrl) !== short(url) ? ` -> ${short(finalUrl)}` : ''}: ${String(text).replace(/\s+/g, ' ').slice(0, 300)}`);
     if (status === 429) throw new Error('O Instagram pediu uma pausa. Tente de novo em alguns minutos.');
+    // An address Instagram retired answers with its "page not found".
+    if (status === 404) return { status: 'fail', message: 'not_found', gone: true };
     if (status === 401 || status === 403) return { status: 'fail', message: (d && d.message) || 'login_required', require_login: (d && d.require_login) !== false };
     // An HTML page instead of data means the session ended.
     return d || { status: 'fail', message: 'login_required', require_login: true };
@@ -98,12 +100,44 @@ function createAccounts({ parent = () => null, log = () => {}, onChange = () => 
     return interpret(res.status, await res.text(), url, res.url);
   }
 
+  // The signed-in user's name, read from the site in the login's browser and kept in the
+  // browser record, so the site is not asked again at each start.
+  async function igUsername() {
+    const v = via('instagram');
+    if (v && v.username) return v.username;
+    const page = igPageSession();
+    if (!page) return null;
+    const id = await cookie('instagram', 'ds_user_id');
+    const name = await page.evaluate(findUsernameJs(id));
+    log(`instagram usuário: ${name || 'não encontrado'}`);
+    if (name && v) {
+      try {
+        fs.writeFileSync(viaFile('instagram'), JSON.stringify({ ...v, username: name }, null, 2));
+      } catch {}
+    }
+    return name;
+  }
+
+  /** The links on the user's "Salvos" page, read in the login's browser (without a window). */
+  async function igSavedPage(username) {
+    const page = igPageSession();
+    if (!page) throw new Error('Conecte o Instagram pelo Chrome ou Edge para ler as coleções.');
+    const at = await page.goto(`https://www.instagram.com/${encodeURIComponent(username)}/saved/`);
+    if (/\/accounts\/login|\/challenge\//.test(at)) throw Object.assign(new Error('O Instagram pediu para entrar de novo. Clique em Conectar Instagram.'), { code: 'login' });
+    const r = await page.evaluate(SAVED_LINKS_JS, 90000);
+    log(`instagram salvos: ${String(r.url).replace(/^https:\/\/www\.instagram\.com/, '')} · ${r.links.length} links · "${r.title}"`);
+    if (/\/accounts\/login/.test(r.url)) throw Object.assign(new Error('O Instagram pediu para entrar de novo. Clique em Conectar Instagram.'), { code: 'login' });
+    return r.links;
+  }
+
   const instagram = fake
     ? fake
     : createInstagram({
         getJson,
         getCsrf: () => cookie('instagram', 'csrftoken'),
         getUserId: () => cookie('instagram', 'ds_user_id'),
+        getUsername: () => igUsername(),
+        readSavedPage: (u) => igSavedPage(u),
         log,
       });
 

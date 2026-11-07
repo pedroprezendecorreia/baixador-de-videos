@@ -231,7 +231,49 @@ function createPageSession({ exe, profileDir, origin, userAgent = null, doneCook
     }
   }
 
-  return { getJson, close };
+  async function ready() {
+    clearTimeout(idle);
+    if (!state) {
+      opening = opening || open().finally(() => (opening = null));
+      state = await opening;
+    }
+  }
+  function rest() {
+    idle = setTimeout(close, idleMs);
+    if (idle.unref) idle.unref();
+  }
+
+  /** Runs `expression` (may be a promise) in the tab and resolves with its value. */
+  async function evaluate(expression, timeoutMs = 60000) {
+    await ready();
+    try {
+      const r = await state.cdp.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, timeout: timeoutMs }, state.sid);
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception ? r.exceptionDetails.exception.description : r.exceptionDetails.text);
+      return r.result.value;
+    } finally {
+      rest();
+    }
+  }
+
+  /** Opens `url` in the tab and waits until it has loaded. Resolves with where it ended up. */
+  async function goto(url) {
+    await ready();
+    try {
+      await state.cdp.send('Page.navigate', { url }, state.sid);
+      await sleep(500);
+      for (let i = 0; i < 120; i++) {
+        const r = await state.cdp.send('Runtime.evaluate', { expression: 'location.href + "|" + document.readyState', returnByValue: true }, state.sid).catch(() => null);
+        const v = r && r.result && r.result.value;
+        if (v && v.endsWith('|complete') && !v.startsWith('about:')) return v.slice(0, v.lastIndexOf('|'));
+        await sleep(250);
+      }
+      throw new Error('a página não terminou de abrir');
+    } finally {
+      rest();
+    }
+  }
+
+  return { getJson, evaluate, goto, close };
 }
 
 /** An Electron cookie in the shape DevTools' Storage.setCookies wants. */

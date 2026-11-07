@@ -191,6 +191,14 @@ function runApp() {
     if (!st.connected) throw new Error('O Instagram não está conectado. Peça ao usuário para clicar em "Conectar Instagram" na janela do Baixador de Vídeos.');
   }
 
+  // The Instagram user name, for the collection links (read from the site once, then kept).
+  async function igUser() {
+    const known = accounts.status().instagram.username;
+    if (known) return known;
+    const me = await accounts.instagram.me().catch(() => null);
+    return (me && me.username) || null;
+  }
+
   const api = {
     async listVideos(link, limit) {
       const groups = await job.probe(link);
@@ -227,13 +235,13 @@ function runApp() {
     },
     async igCollections() {
       await igNeedLogin();
-      const user = accounts.status().instagram.username;
+      const user = await igUser();
       const list = await accounts.instagram.collections();
       return list.map((c) => ({ nome: c.name, id: c.id, itens: c.count, link: collectionLink(user, c) }));
     },
     async igCollectionLink(name) {
       await igNeedLogin();
-      const user = accounts.status().instagram.username;
+      const user = await igUser();
       const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
       const n = norm(name);
       if (['todos', 'todos os salvos', 'all', ALL.toLowerCase()].includes(n)) return collectionLink(user, { id: ALL });
@@ -443,7 +451,7 @@ function runApp() {
     });
     ipcMain.handle('ig:collections', async () => {
       try {
-        const user = accounts.status().instagram.username;
+        const user = await igUser();
         const list = await accounts.instagram.collections();
         return { ok: true, user, items: list.map((c) => ({ ...c, link: collectionLink(user, c) })) };
       } catch (err) {

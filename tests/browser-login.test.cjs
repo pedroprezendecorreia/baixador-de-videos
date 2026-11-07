@@ -138,3 +138,37 @@ test('closing the browser before signing in gives up quietly', { skip: CHROME ? 
   }, 2500);
   assert.strictEqual(await p, null);
 });
+
+test('reads the user name and the collections of the "Salvos" page inside the hidden browser', { skip: CHROME ? false : 'set BAIXADOR_TEST_CHROME', timeout: 90000 }, async () => {
+  const IG = require('../src/main/instagram.cjs');
+  // A "Salvos" page that draws its tiles late, and more of them only after scrolling.
+  const page = `<!doctype html><body style="margin:0"><div id="g"></div><script>
+    const tiles = [['/pedro/saved/all-posts/','Todas as publicações'],['/pedro/saved/refer%C3%AAncias/111/','Referências'],['/pedro/saved/receitas/222/','Receitas']];
+    const more = [['/pedro/saved/viagem-2025/333/','Viagem 2025']];
+    function add(list){ for (const [h,t] of list){ const a=document.createElement('a'); a.href=h; a.style.cssText='display:block;height:900px'; a.innerHTML='<div style="background-image:url(&quot;/c'+t.length+'.jpg&quot;)"></div><span>'+t+'</span>'; g.appendChild(a);} }
+    setTimeout(()=>add(tiles),1500);
+    let done=false; addEventListener('scroll',()=>{ if(!done && scrollY>1000){ done=true; setTimeout(()=>add(more),800);} });
+  </script></body>`;
+  const srv = http.createServer((req, res) => {
+    if (req.url === '/robots.txt') return res.writeHead(200, { 'content-type': 'text/plain' }).end('User-agent: *');
+    if (req.url === '/pedro/saved/') return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(page);
+    if (req.url === '/') return res.writeHead(200, { 'content-type': 'text/html' }).end('<script>x={"viewer":{"id":"42","username":"pedro"},"other":{"id":"7","username":"outro"}}</script>');
+    res.writeHead(404, { 'content-type': 'text/html' }).end('<!DOCTYPE html>nada');
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const origin = `http://127.0.0.1:${srv.address().port}`;
+  const s = B.createPageSession({ exe: CHROME, profileDir: fs.mkdtempSync(path.join(os.tmpdir(), 'bx-prof-')), origin, extraArgs: ['--no-sandbox'] });
+  try {
+    assert.strictEqual(await s.evaluate(IG.findUsernameJs('42')), 'pedro');
+    assert.strictEqual(await s.evaluate(IG.findUsernameJs('7')), 'outro');
+    const at = await s.goto(origin + '/pedro/saved/');
+    assert.strictEqual(at, origin + '/pedro/saved/');
+    const r = await s.evaluate(IG.SAVED_LINKS_JS, 90000);
+    const list = IG.collectionsFromLinks(r.links);
+    assert.deepStrictEqual(list.map((c) => [c.id, c.name]), [['111', 'Referências'], ['222', 'Receitas'], ['333', 'Viagem 2025']]);
+    assert.match(list[0].cover, /\/c11\.jpg$/);
+  } finally {
+    s.close();
+    srv.close();
+  }
+});

@@ -101,6 +101,44 @@ test('an expired Instagram session asks to connect again', async () => {
   assert.strictEqual(await ig.me(), null);
 });
 
+test('when Instagram retires the addresses, collections come from the "Salvos" page and posts from the saved feed', async () => {
+  const calls = [];
+  const gone = { status: 'fail', message: 'not_found', gone: true };
+  const getJson = async (url) => {
+    const u = new URL(url);
+    calls.push(u.pathname + u.search);
+    if (u.pathname === '/api/v1/collections/list/' || u.pathname.startsWith('/api/v1/feed/collection/')) return gone;
+    if (u.pathname === '/api/v1/feed/saved/posts/' && !u.search)
+      return { items: [{ media: media('AAA'), saved_collection_ids: ['111'] }, { media: media('BBB'), saved_collection_ids: ['222'] }], more_available: true, next_max_id: 'p2', status: 'ok' };
+    if (u.search === '?max_id=p2') return { items: [{ media: { ...media('CCC'), saved_collection_ids: ['222', '111'] } }, { media: media('DDD') }], more_available: false, status: 'ok' };
+    return { status: 'fail', message: 'login_required' };
+  };
+  let asked = null;
+  const ig = IG.createInstagram({
+    getJson,
+    getUserId: async () => '42',
+    getUsername: async () => 'pedro',
+    readSavedPage: async (user) => {
+      asked = user;
+      return [
+        { href: '/pedro/saved/all-posts/', text: 'Todas as publicações', cover: null },
+        { href: '/pedro/saved/refer%C3%AAncias/111/', text: 'Referências\n', cover: 'r.jpg' },
+        { href: '/pedro/saved/receitas-boas/222/', text: '', cover: null },
+        { href: '/pedro/saved/refer%C3%AAncias/111/', text: 'Referências', cover: 'r.jpg' },
+      ];
+    },
+    pause: [0, 0],
+  });
+  assert.deepStrictEqual(await ig.me(), { id: '42', username: 'pedro' });
+  const list = await ig.collections();
+  assert.strictEqual(asked, 'pedro');
+  assert.deepStrictEqual(list.map((c) => [c.id, c.name, c.cover]), [['ALL_MEDIA_AUTO_COLLECTION', 'Todos os salvos', null], ['111', 'Referências', 'r.jpg'], ['222', 'receitas boas', null]]);
+  const posts = await ig.collectionPosts('111');
+  assert.deepStrictEqual(posts.map((p) => p.id), ['AAA', 'CCC']);
+  assert.deepStrictEqual((await ig.collectionPosts(IG.ALL)).map((p) => p.id), ['AAA', 'BBB', 'CCC', 'DDD']);
+  assert.ok(!calls.some((c) => c.includes('/users/')), 'never asks the user info address');
+});
+
 // ---- MCP --------------------------------------------------------------------------------------
 function fakeApi() {
   const calls = [];
