@@ -39,23 +39,49 @@ function createAccounts({ parent = () => null, log = () => {}, onChange = () => 
     return c ? c.value : null;
   }
 
-  async function getJson(url, headers) {
-    const res = await ses('instagram').fetch(url, { headers: { ...headers, 'User-Agent': UA }, credentials: 'include', redirect: 'follow' });
-    const text = await res.text();
-    if (res.status === 401 || res.status === 403) {
-      let d = {};
-      try {
-        d = JSON.parse(text);
-      } catch {}
-      return { status: 'fail', message: d.message || 'login_required', require_login: true };
-    }
-    if (res.status === 429) throw new Error('O Instagram pediu uma pausa. Tente de novo em alguns minutos.');
+  // How the user signed in to each site with the real browser (exe + its user agent), so the
+  // lists are read through that same browser, as the site expects.
+  const viaFile = (site) => path.join(app.getPath('userData'), 'navegador', site + '.json');
+  const profileDir = (site) => path.join(app.getPath('userData'), 'navegador', site);
+  function via(site) {
     try {
-      return JSON.parse(text);
-    } catch {
-      // An HTML page instead of data means the session ended.
-      return { status: 'fail', message: 'login_required', require_login: true };
+      const v = JSON.parse(fs.readFileSync(viaFile(site), 'utf8'));
+      if (v && v.exe && fs.existsSync(v.exe)) return v;
+    } catch {}
+    // Signed in with version 1.1.2, which did not record the browser yet.
+    const b = fs.existsSync(path.join(profileDir(site), 'Default')) ? B.findBrowser() : null;
+    return b ? { exe: b.exe, userAgent: null } : null;
+  }
+  let igPage = null;
+  function igPageSession() {
+    const v = via('instagram');
+    if (!v) return null;
+    if (!igPage) igPage = B.createPageSession({ exe: v.exe, profileDir: profileDir('instagram'), origin: 'https://www.instagram.com', userAgent: v.userAgent, log });
+    return igPage;
+  }
+
+  function interpret(status, text, url) {
+    if (status !== 200) log(`instagram ${status} ${url.replace(/^https:\/\/www\.instagram\.com/, '').split('?')[0]}: ${String(text).replace(/\s+/g, ' ').slice(0, 300)}`);
+    if (status === 429) throw new Error('O Instagram pediu uma pausa. Tente de novo em alguns minutos.');
+    let d = null;
+    try {
+      d = JSON.parse(text);
+    } catch {}
+    if (status === 401 || status === 403) return { status: 'fail', message: (d && d.message) || 'login_required', require_login: (d && d.require_login) !== false };
+    // An HTML page instead of data means the session ended.
+    return d || { status: 'fail', message: 'login_required', require_login: true };
+  }
+
+  async function getJson(url, headers) {
+    const page = igPageSession();
+    if (page) {
+      const r = await page.getJson(url, headers);
+      return interpret(r.status, r.text, url);
     }
+    // Without the browser: the program's own session, with the cookies sent explicitly.
+    const jar = await ses('instagram').cookies.get({ url });
+    const res = await ses('instagram').fetch(url, { headers: { ...headers, 'User-Agent': UA, Cookie: jar.map((c) => `${c.name}=${c.value}`).join('; ') }, redirect: 'follow' });
+    return interpret(res.status, await res.text(), url);
   }
 
   const instagram = fake
@@ -117,15 +143,22 @@ function createAccounts({ parent = () => null, log = () => {}, onChange = () => 
   async function loginInBrowser(site, browser) {
     const cfg = SITES[site];
     try {
-      const cookies = await B.loginWithBrowser({
+      if (site === 'instagram' && igPage) {
+        igPage.close();
+        igPage = null;
+      }
+      const got = await B.loginWithBrowser({
         exe: browser.exe,
-        profileDir: path.join(app.getPath('userData'), 'navegador', site),
+        profileDir: profileDir(site),
         url: cfg.login,
         domains: cfg.domains,
         doneCookie: { domain: cfg.domain, name: cfg.loggedCookie },
         log,
       });
+      const cookies = got && got.cookies;
       if (cookies) {
+        fs.writeFileSync(viaFile(site), JSON.stringify({ exe: browser.exe, name: browser.name, userAgent: got.userAgent, at: new Date().toISOString() }, null, 2));
+        if (got.userAgent) ses(site).setUserAgent(got.userAgent);
         let n = 0;
         for (const c of cookies) {
           try {
@@ -205,7 +238,13 @@ function createAccounts({ parent = () => null, log = () => {}, onChange = () => 
   }
 
   async function logout(site) {
+    if (site === 'instagram' && igPage) {
+      igPage.close();
+      igPage = null;
+    }
     await ses(site).clearStorageData();
+    fs.rmSync(viaFile(site), { force: true });
+    fs.rmSync(profileDir(site), { recursive: true, force: true });
     info[site] = { connected: false, username: null };
     onChange(status());
   }
@@ -225,7 +264,11 @@ function createAccounts({ parent = () => null, log = () => {}, onChange = () => 
     return file;
   }
 
-  return { instagram, refreshAll, status, login, logout, youtubeCookiesFile };
+  function shutdown() {
+    if (igPage) igPage.close();
+  }
+
+  return { instagram, refreshAll, status, login, logout, youtubeCookiesFile, shutdown };
 }
 
 module.exports = { createAccounts, SITES };

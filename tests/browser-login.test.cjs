@@ -35,13 +35,18 @@ test('waits for the login cookie in the real browser, then closes it', { skip: C
     if (req.url === '/login') {
       res.writeHead(200, { 'content-type': 'text/html', 'set-cookie': 'csrftoken=t1; Path=/' });
       res.end('<script>setTimeout(()=>{document.cookie="sessionid=abc123; path=/; max-age=3600"},1500)</script>entrando');
+    } else if (req.url === '/robots.txt') {
+      res.writeHead(200, { 'content-type': 'text/plain' }).end('User-agent: *');
+    } else if (req.url === '/api/me') {
+      const logged = /sessionid=abc123/.test(req.headers.cookie || '');
+      res.writeHead(logged ? 200 : 401, { 'content-type': 'application/json' }).end(JSON.stringify(logged ? { user: 'pedro', ua: req.headers['user-agent'], app: req.headers['x-ig-app-id'] || null } : { message: 'login_required' }));
     } else res.writeHead(404).end();
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bx-prof-'));
   try {
     const started = Date.now();
-    const cookies = await B.loginWithBrowser({
+    const got = await B.loginWithBrowser({
       exe: CHROME,
       profileDir,
       url: `http://127.0.0.1:${srv.address().port}/login`,
@@ -49,11 +54,37 @@ test('waits for the login cookie in the real browser, then closes it', { skip: C
       doneCookie: { domain: '127.0.0.1', name: 'sessionid' },
       extraArgs: ['--headless=new', '--no-sandbox', '--disable-gpu'],
     });
-    assert.ok(cookies, 'got cookies');
+    assert.ok(got, 'got cookies');
+    const { cookies } = got;
+    assert.match(got.userAgent, /Chrome\//);
     const names = cookies.map((c) => c.name).sort();
     assert.deepStrictEqual(names, ['csrftoken', 'sessionid']);
     assert.strictEqual(cookies.find((c) => c.name === 'sessionid').value, 'abc123');
     assert.ok(Date.now() - started >= 1500);
+
+    // Later, the same profile is opened without a window and asks the site from inside its page.
+    const origin = `http://127.0.0.1:${srv.address().port}`;
+    const page = B.createPageSession({ exe: CHROME, profileDir, origin, userAgent: 'Mozilla/5.0 TesteUA Chrome/999.0.0.0', extraArgs: ['--no-sandbox'] });
+    try {
+      const r = await page.getJson(origin + '/api/me', { 'X-IG-App-ID': '936619743392459' });
+      assert.strictEqual(r.status, 200, r.text);
+      const d = JSON.parse(r.text);
+      assert.deepStrictEqual([d.user, d.app], ['pedro', '936619743392459']);
+      assert.match(d.ua, /TesteUA/);
+      assert.strictEqual(JSON.parse((await page.getJson(origin + '/api/me')).text).user, 'pedro');
+    } finally {
+      page.close();
+    }
+    // Without a recorded user agent it still never says "HeadlessChrome".
+    await new Promise((r) => setTimeout(r, 1500));
+    const page2 = B.createPageSession({ exe: CHROME, profileDir, origin, extraArgs: ['--no-sandbox'] });
+    try {
+      const d = JSON.parse((await page2.getJson(origin + '/api/me')).text);
+      assert.strictEqual(d.user, 'pedro');
+      assert.ok(!/Headless/.test(d.ua) && /Chrome\//.test(d.ua), d.ua);
+    } finally {
+      page2.close();
+    }
   } finally {
     srv.close();
   }

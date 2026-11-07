@@ -52,15 +52,15 @@ async function connect(wsUrl) {
     waiting.clear();
   };
   return {
-    send: (method, params = {}) =>
+    send: (method, params = {}, sessionId) =>
       new Promise((resolve, reject) => {
         const n = ++id;
         // A closed browser may never answer: give up after a few seconds.
-        const t = setTimeout(() => waiting.delete(n) && reject(new Error('timeout')), 5000);
+        const t = setTimeout(() => waiting.delete(n) && reject(new Error('timeout')), method === 'Runtime.evaluate' || method === 'Page.navigate' ? 60000 : 5000);
         const done = (fn) => (v) => (clearTimeout(t), fn(v));
         waiting.set(n, { resolve: done(resolve), reject: done(reject) });
         try {
-          ws.send(JSON.stringify({ id: n, method, params }));
+          ws.send(JSON.stringify(sessionId ? { id: n, method, params, sessionId } : { id: n, method, params }));
         } catch (e) {
           waiting.delete(n);
           done(reject)(e);
@@ -86,8 +86,8 @@ async function devtoolsUrl(profileDir, child, timeoutMs) {
 
 /**
  * Opens `url` in the browser and waits until a cookie named `doneCookie.name` exists for
- * `doneCookie.domain`. Resolves with every cookie of `domains`, or null if the user closed the
- * browser first. `extraArgs` is only for the tests (e.g. --headless).
+ * `doneCookie.domain`. Resolves with { cookies (every cookie of `domains`), userAgent }, or null
+ * if the user closed the browser first. `extraArgs` is only for the tests (e.g. --headless).
  */
 async function loginWithBrowser({ exe, profileDir, url, domains, doneCookie, extraArgs = [], timeoutMs = 15 * 60 * 1000, log = () => {} }) {
   fs.mkdirSync(profileDir, { recursive: true });
@@ -112,7 +112,8 @@ async function loginWithBrowser({ exe, profileDir, url, domains, doneCookie, ext
       if (cookies.some((c) => c.name === doneCookie.name && c.value && matches(c, doneCookie.domain))) {
         await sleep(1500); // let the site finish writing its other cookies
         ({ cookies } = await cdp.send('Storage.getCookies'));
-        return cookies.filter((c) => domains.some((d) => matches(c, d)));
+        const { userAgent } = await cdp.send('Browser.getVersion').catch(() => ({}));
+        return { cookies: cookies.filter((c) => domains.some((d) => matches(c, d))), userAgent: userAgent || null };
       }
       await sleep(1000);
     }
@@ -122,6 +123,75 @@ async function loginWithBrowser({ exe, profileDir, url, domains, doneCookie, ext
     cdp.close();
     setTimeout(() => child.exitCode == null && child.kill(), 3000).unref();
   }
+}
+
+/**
+ * The same browser profile, opened without a window, with one tab on `origin`. `getJson(url)`
+ * runs fetch() inside that tab, so the site sees its own page asking, with the cookies, headers
+ * and browser of the login. Closes itself after `idleMs` without use.
+ */
+function createPageSession({ exe, profileDir, origin, userAgent = null, extraArgs = [], idleMs = 3 * 60 * 1000, log = () => {} }) {
+  let state = null; // { child, cdp, sid }
+  let idle = null;
+
+  async function open() {
+    fs.rmSync(path.join(profileDir, 'DevToolsActivePort'), { force: true });
+    const args = [`--user-data-dir=${profileDir}`, '--remote-debugging-port=0', '--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-gpu', ...(userAgent ? [`--user-agent=${userAgent}`] : []), ...extraArgs, 'about:blank'];
+    const child = spawn(exe, args, { stdio: 'ignore' });
+    child.once('error', (e) => log('navegador: ' + e.message));
+    const cdp = await connect(await devtoolsUrl(profileDir, child, 30000));
+    const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
+    if (!userAgent) {
+      // Never announce "HeadlessChrome": present the browser as the normal Chrome/Edge it is.
+      const { userAgent: ua } = await cdp.send('Browser.getVersion');
+      await cdp.send('Emulation.setUserAgentOverride', { userAgent: ua.replace('HeadlessChrome', 'Chrome') }, sessionId);
+    }
+    await cdp.send('Page.enable', {}, sessionId);
+    await cdp.send('Page.navigate', { url: origin + '/robots.txt' }, sessionId);
+    // Wait until the tab is on the site (robots.txt is tiny and needs no scripts).
+    for (let i = 0; i < 60; i++) {
+      const r = await cdp.send('Runtime.evaluate', { expression: 'location.origin + "|" + document.readyState', returnByValue: true }, sessionId).catch(() => null);
+      const v = r && r.result && r.result.value;
+      if (v && v.startsWith(origin) && v.endsWith('complete')) break;
+      await sleep(250);
+    }
+    child.once('exit', () => (state = null));
+    return { child, cdp, sid: sessionId };
+  }
+
+  function close() {
+    clearTimeout(idle);
+    const s = state;
+    state = null;
+    if (!s) return;
+    s.cdp.send('Browser.close').catch(() => {});
+    s.cdp.close();
+    setTimeout(() => s.child.exitCode == null && s.child.kill(), 3000).unref();
+  }
+
+  let opening = null;
+  async function getJson(url, headers = {}) {
+    clearTimeout(idle);
+    if (!state) {
+      opening = opening || open().finally(() => (opening = null));
+      state = await opening;
+    }
+    const expr = `fetch(${JSON.stringify(url)}, { credentials: 'include', headers: ${JSON.stringify(headers)} }).then(async (r) => ({ status: r.status, text: await r.text() }))`;
+    try {
+      const r = await state.cdp.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }, state.sid);
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception ? r.exceptionDetails.exception.description : r.exceptionDetails.text);
+      return r.result.value;
+    } catch (err) {
+      close();
+      throw err;
+    } finally {
+      idle = setTimeout(close, idleMs);
+      if (idle.unref) idle.unref();
+    }
+  }
+
+  return { getJson, close };
 }
 
 /** A DevTools cookie in the shape Electron's cookies.set wants. */
@@ -135,4 +205,4 @@ function toElectronCookie(c) {
   return out;
 }
 
-module.exports = { findBrowser, loginWithBrowser, toElectronCookie };
+module.exports = { findBrowser, loginWithBrowser, createPageSession, toElectronCookie };

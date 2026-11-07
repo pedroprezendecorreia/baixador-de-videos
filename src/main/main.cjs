@@ -560,4 +560,5 @@ function runApp() {
     win.focus();
   });
   app.on('window-all-closed', () => app.quit());
+  app.on('will-quit', () => accounts && accounts.shutdown());
 }

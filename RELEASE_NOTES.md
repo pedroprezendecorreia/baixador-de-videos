@@ -1,5 +1,5 @@
-Versão 1.1.2: entrar no Instagram (e no YouTube) pelo navegador.
+Versão 1.1.3: as coleções do Instagram aparecem depois de conectar.
 
-- O Instagram travava o login feito dentro da janela do programa, logo depois do "Não sou um robô". Agora "Conectar Instagram" abre o Chrome ou o Edge do seu computador, numa janela separada da sua (sem seus favoritos nem outras contas), só para você entrar. Assim que entra, ela fecha sozinha e o programa passa a ver as suas coleções.
-- A conta continua sendo usada só para listar os posts; os vídeos são baixados sem ela.
-- Se preferir, ainda dá para escolher "Usar a janela do programa".
+- Na 1.1.2 o login pelo navegador funcionava, mas o Instagram recusava os pedidos do programa ("pediu para entrar de novo"), porque eles não vinham do mesmo navegador do login. Agora a lista de coleções e de posts é lida pelo próprio Chrome/Edge do login, aberto escondido, sem janela, como se fosse a página do Instagram pedindo.
+- Quem já conectou na 1.1.2 não precisa entrar de novo.
+- Se o Instagram recusar algo, o motivo fica registrado em "Mostrar detalhes técnicos" > "Abrir arquivo de log".
