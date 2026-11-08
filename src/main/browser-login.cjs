@@ -55,8 +55,8 @@ async function connect(wsUrl) {
     send: (method, params = {}, sessionId) =>
       new Promise((resolve, reject) => {
         const n = ++id;
-        // A closed browser may never answer: give up after a few seconds.
-        const t = setTimeout(() => waiting.delete(n) && reject(new Error('timeout')), method === 'Runtime.evaluate' || method === 'Page.navigate' ? 60000 : 5000);
+        // A closed browser may never answer: give up after a while (a slow PC can take seconds to start one).
+        const t = setTimeout(() => waiting.delete(n) && reject(new Error('timeout')), method === 'Runtime.evaluate' || method === 'Page.navigate' ? 60000 : 20000);
         const done = (fn) => (v) => (clearTimeout(t), fn(v));
         waiting.set(n, { resolve: done(resolve), reject: done(reject) });
         try {
