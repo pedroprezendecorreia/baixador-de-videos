@@ -160,10 +160,14 @@ function row(icon, label, info, bad) {
   return `<div class="lrow">${ICONS[icon]}<span class="label">${esc(label)}</span><span class="info${bad ? ' bad' : ''}">${esc(info)}</span></div>`;
 }
 
+const pages = (it) => (it.kind === 'gallery' && it.files && it.files.length ? it.files.length : 0);
 function itemInfo(it) {
+  const p = pages(it);
+  const pp = p ? plural(p, 'página', 'páginas') : '';
   switch (it.status) {
-    case 'done': return it.size ? bytes(it.size) : 'pronto';
+    case 'done': return (it.size ? bytes(it.size) : 'pronto') + (p ? ' · ' + pp : '');
     case 'busy': return Math.floor((it.progress || 0) * 100) + '%';
+    case 'pending': return p ? `na fila · ${pp}` : 'na fila';
     case 'error': return it.note || 'Falhou';
     case 'skipped': return it.note || 'Pulado';
     case 'exists': return it.note || 'Já baixado antes';
@@ -178,14 +182,17 @@ function renderDownload(s) {
   const cur = s.current;
   const frac = c.total ? (finished + (cur ? cur.progress || 0 : 0)) / c.total : 0;
   const pos = Math.min(c.total, finished + 1);
-  $('dlTitle').textContent = c.pending ? `Baixando vídeo ${pos} de ${c.total}` : 'Terminando…';
+  $('dlTitle').textContent = c.pending ? `Baixando ${pos} de ${c.total}` : 'Terminando…';
   const bits = [plural(c.done, 'pronto', 'prontos')];
   if (c.exists) bits.push(`${c.exists} já baixados antes`);
   if (c.error) bits.push(plural(c.error, 'com erro', 'com erro'));
   if (cur && cur.speed) bits.push(bytes(cur.speed) + '/s');
   const eta = s.eta != null ? s.eta : cur && cur.eta != null && c.pending <= 1 ? cur.eta : null;
   if (eta != null && eta > 0) bits.push('cerca de ' + duration(eta) + ' restantes');
+  const est = s.estimate;
+  if (est && est.remaining > 0) bits.push(`~${bytes(est.remaining)} ainda a ocupar no disco` + (est.free != null ? ` (${bytes(est.free)} livres)` : ''));
   $('dlSub').textContent = bits.join(' · ');
+  $('dlSub').classList.toggle('bad', !!(est && est.free != null && est.remaining > est.free));
   $('dlBar').style.width = (frac * 100).toFixed(1) + '%';
   $('dlPct').textContent = Math.floor(frac * 100) + '%';
 
@@ -201,7 +208,9 @@ function renderDownload(s) {
     else {
       info = `${Math.floor((cur.progress || 0) * 100)}%`;
       if (cur.total) info += ` · ${bytes(cur.downloaded)} de ${bytes(cur.total)}`;
+      if (cur.pages > 1) info += ` · página ${cur.page} de ${cur.pages}`;
       if (cur.parts > 1) info += cur.part >= 1 ? ' · baixando o áudio' : ' · baixando a imagem, depois o áudio';
+      if (cur.active > 1) info += ` · ${cur.active} ao mesmo tempo`;
     }
     $('curInfo').textContent = info;
   } else {
@@ -215,7 +224,7 @@ function renderDownload(s) {
     $('items').innerHTML = s.groups
       .map((g, gi) => {
         const d = g.items.filter((i) => i.status === 'done' || i.status === 'exists').length;
-        const head = s.groups.length > 1 || !g.single ? `<div class="ghead"><span class="t">${esc(g.title)}</span><span class="n">${d} de ${g.items.length}</span></div>` : '';
+        const head = s.groups.length > 1 || !g.single ? `<div class="ghead"><span class="t">${esc(g.title)}</span><span class="n">${d} de ${g.items.length}${s.estimate && s.groups.length === 1 ? ' · ~' + bytes(s.estimate.total) + ' no total' : ''}</span></div>` : '';
         return head + g.items.map((it, ii) => `<div class="irow ${it.status}" data-k="${gi}-${ii}">${ICONS[ITEM_ICON[it.status]]}<span class="t">${esc(it.title)}</span><span class="s">${esc(itemInfo(it))}</span></div>`).join('');
       })
       .join('');
@@ -247,16 +256,17 @@ function renderDone(s) {
     badge.className = 'badge warn';
     badge.innerHTML = ICONS.stopBig;
     $('sumTitle').textContent = 'Download parado';
-    $('sumSub').textContent = `${plural(c.done, 'vídeo baixado', 'vídeos baixados')} · ${plural(c.pending, 'ficou', 'ficaram')} para depois`;
+    const left = s.estimate && s.estimate.remaining ? ` (~${bytes(s.estimate.remaining)})` : '';
+    $('sumSub').textContent = `${plural(c.done, 'item baixado', 'itens baixados')} · ${plural(c.pending, 'ficou', 'ficaram')} para depois${left}`;
   } else {
     badge.className = c.error ? 'badge warn' : 'badge ok';
     badge.innerHTML = c.error ? ICONS.warnBig : ICONS.okBig;
     const n = c.done;
-    $('sumTitle').textContent = n ? `Pronto! ${plural(n, 'vídeo baixado', 'vídeos baixados')}` : c.exists ? 'Nada novo para baixar' : 'Nenhum vídeo baixado';
+    $('sumTitle').textContent = n ? `Pronto! ${plural(n, 'item baixado', 'itens baixados')}` : c.exists ? 'Nada novo para baixar' : 'Nada baixado';
     const bits = [];
     if (s.bytes) bits.push(bytes(s.bytes));
     if (c.exists) bits.push(`${c.exists} já ${c.exists === 1 ? 'tinha' : 'tinham'} sido ${c.exists === 1 ? 'baixado' : 'baixados'} antes`);
-    if (c.skipped) bits.push(`${c.skipped} ${c.skipped === 1 ? 'pulado' : 'pulados'} (sem vídeo, ao vivo ou privado)`);
+    if (c.skipped) bits.push(`${c.skipped} ${c.skipped === 1 ? 'pulado' : 'pulados'} (já tinham passado, ao vivo ou privados)`);
     if (c.error) bits.push(`${c.error} não ${c.error === 1 ? 'pôde' : 'puderam'} ser ${c.error === 1 ? 'baixado' : 'baixados'}`);
     if (s.startedAt && s.finishedAt) bits.push('em ' + duration((s.finishedAt - s.startedAt) / 1000));
     $('sumSub').textContent = bits.join(' · ');
@@ -281,6 +291,7 @@ function renderDone(s) {
   $('retryBtn').hidden = !(c.error || (s.phase === 'stopped' && c.pending));
   $('retryBtn').textContent = s.phase === 'stopped' ? 'Continuar de onde parou' : 'Tentar de novo o que falhou';
   $('againBtn').textContent = s.phase === 'error' ? 'Voltar' : 'Baixar outros links';
+  $('scratchBtn').hidden = !s.groups.length;
 }
 
 function renderLog() {
@@ -474,6 +485,11 @@ async function init() {
   $('retryBtn').addEventListener('click', () => {
     lastListKey = '';
     api.retry();
+  });
+  $('scratchBtn').addEventListener('click', async () => {
+    lastListKey = '';
+    const r = await api.fromScratch();
+    if (r && r.ok) toggleLog(false);
   });
   $('againBtn').addEventListener('click', async () => {
     toggleLog(false);

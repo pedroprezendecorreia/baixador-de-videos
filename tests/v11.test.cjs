@@ -73,7 +73,7 @@ test('reads the saved collections, "Todos os salvos" first, with the site\'s own
   assert.deepStrictEqual(await ig.me(), { id: '42', username: 'pedro' });
 });
 
-test('a collection link becomes public post links, page by page, without repeats; photos and private profiles are skipped', async () => {
+test('a collection link becomes its posts, page by page, without repeats; photos and private profiles come with their files', async () => {
   const { ig } = fakeInstagram();
   const link = IG.collectionLink('pedro', { id: '111', name: 'Referências' });
   assert.strictEqual(link, 'https://www.instagram.com/pedro/saved/refer%C3%AAncias/111/');
@@ -82,11 +82,12 @@ test('a collection link becomes public post links, page by page, without repeats
   const g = await ig.resolve(link, { onFound: (n) => (found += n) });
   assert.strictEqual(g.title, 'Instagram - Referências');
   assert.strictEqual(found, 4);
-  assert.deepStrictEqual(g.items.map((i) => [i.id, i.status]), [['AAA', 'pending'], ['BBB', 'skipped'], ['CCC', 'pending'], ['DDD', 'skipped']]);
+  assert.deepStrictEqual(g.items.map((i) => [i.id, i.status, i.kind]), [['AAA', 'pending', 'video'], ['BBB', 'pending', 'gallery'], ['CCC', 'pending', 'video'], ['DDD', 'skipped', 'video']]);
+  // Without the video's address (as in these fakes) a video post goes through yt-dlp.
+  assert.deepStrictEqual(g.items.map((i) => i.files.length), [0, 1, 0, 0]);
+  assert.deepStrictEqual(g.items.map((i) => i.oldSkip), [false, true, false, true]);
   assert.strictEqual(g.items[0].url, 'https://www.instagram.com/reel/AAA/');
   assert.strictEqual(g.items[2].url, 'https://www.instagram.com/p/CCC/');
-  assert.strictEqual(g.items[1].note, 'Post sem vídeo');
-  assert.match(g.items[3].note, /Perfil privado/);
   assert.strictEqual(g.items[0].duration, 12);
   assert.match(g.items[0].title, /Legenda AAA · @autor/);
   const all = await ig.resolve(IG.collectionLink('pedro', { id: IG.ALL }));

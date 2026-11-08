@@ -394,6 +394,22 @@ function runApp() {
       onState: (s) => onStateHook(s),
       log,
       extraArgs: extra,
+      confirmSpace: async (est) => {
+        if (SELFTEST && SELFTEST.confirmSpace != null) return !!SELFTEST.confirmSpace;
+        const gb = (n) => (n / 1024 ** 3).toFixed(1).replace('.', ',') + ' GB';
+        if (win && win.isMinimized()) win.restore();
+        if (win) win.show();
+        const r = await dialog.showMessageBox(win, {
+          type: 'warning',
+          buttons: ['Continuar mesmo assim', 'Cancelar'],
+          defaultId: 1,
+          cancelId: 1,
+          title: 'Pode faltar espaço no disco',
+          message: 'Pode faltar espaço no disco',
+          detail: `Esta lista deve ocupar cerca de ${gb(est.remaining)}, e a pasta escolhida tem ${gb(est.free)} livres.\n\nÉ uma estimativa: o tamanho real pode ser um pouco diferente. Se continuar e o disco encher, o download para e o que já foi baixado fica salvo.`,
+        });
+        return r.response === 0;
+      },
     });
 
     ipcMain.handle('settings:get', () => loadSettings());
@@ -431,6 +447,30 @@ function runApp() {
       return true;
     });
     ipcMain.handle('job:reset', () => job.reset());
+    // "Começar do zero": the lists of the last run, with their files sent to the Recycle Bin and
+    // forgotten by the history, then downloaded again from the start.
+    ipcMain.handle('job:fromScratch', async () => {
+      const s = job.getState();
+      const o = job.lastOptions();
+      if (job.isRunning() || !o || !s.groups.length) return { ok: false };
+      const n = s.groups.reduce((a, g) => a + g.items.length, 0);
+      const names = s.groups.map((g) => g.title).join(', ');
+      const r = await dialog.showMessageBox(win, {
+        type: 'warning',
+        buttons: ['Mandar para a Lixeira e recomeçar', 'Cancelar'],
+        defaultId: 1,
+        cancelId: 1,
+        title: 'Começar do zero',
+        message: `Começar do zero: ${names}?`,
+        detail: `Os arquivos já baixados desta lista (${n} itens) vão para a Lixeira do Windows, de onde dá para recuperar, e o histórico esquece deles. Depois o download recomeça do início.`,
+      });
+      if (r.response !== 0) return { ok: false };
+      const out = await job.forget((p) => shell.trashItem(p));
+      sendInfo();
+      job.reset();
+      enqueue({ links: o.links, folder: o.folder, format: o.format, skipExisting: o.skipExisting, subfolders: o.subfolders, source: 'janela' });
+      return { ok: true, ...out };
+    });
     ipcMain.handle('app:version', () => app.getVersion());
     ipcMain.handle('app:info', () => info());
 

@@ -58,7 +58,36 @@ function hasVideo(media) {
   return Array.isArray(media.video_versions) && media.video_versions.length > 0;
 }
 
-/** A saved post as a download item: its public link, so it is downloaded without the account. */
+const area = (x) => (x.width || 0) * (x.height || 0);
+function bestOf(list) {
+  if (!Array.isArray(list) || !list.length) return null;
+  return list.reduce((a, b) => (area(b) > area(a) ? b : a));
+}
+
+/**
+ * The files of a post, straight from Instagram's servers (no account needed to fetch them):
+ * one per slide of a carousel, or the post's own video or photo.
+ */
+function postFiles(media) {
+  const slides = media.media_type === 8 && Array.isArray(media.carousel_media) && media.carousel_media.length ? media.carousel_media : [media];
+  const out = [];
+  for (const m of slides) {
+    const v = bestOf(m.video_versions);
+    if (v && v.url) out.push({ kind: 'video', url: v.url, w: v.width || null, h: v.height || null, duration: typeof m.video_duration === 'number' ? m.video_duration : null });
+    // A video page without its address: the post is fetched the usual way (yt-dlp) instead.
+    else if (m.media_type === 2) return [];
+    else {
+      const img = bestOf(m.image_versions2 && m.image_versions2.candidates);
+      if (img && img.url) out.push({ kind: 'image', url: img.url, w: img.width || null, h: img.height || null });
+    }
+  }
+  return out;
+}
+
+/**
+ * A saved post as a download item. A post with one video becomes a video file; a photo or a
+ * carousel (several pages) becomes a folder of its own with every page.
+ */
 function postItem(media) {
   const code = media.code;
   const reel = media.product_type === 'clips';
@@ -67,18 +96,34 @@ function postItem(media) {
   const title = (caption ? caption.slice(0, 90) + (caption.length > 90 ? '…' : '') : reel ? 'Reel' : 'Post') + (owner ? ` · ${owner}` : '');
   const cand = media.image_versions2 && media.image_versions2.candidates;
   const video = hasVideo(media);
-  // Downloads go without the account, so a post from a private profile cannot be fetched.
   const priv = !!(media.user && media.user.is_private);
-  return {
+  const files = postFiles(media);
+  const gallery = media.media_type === 8 || !video;
+  const item = {
     id: code,
     platform: 'instagram',
     title,
     url: `${BASE}/${reel ? 'reel' : 'p'}/${code}/`,
     duration: typeof media.video_duration === 'number' ? Math.round(media.video_duration) : null,
     thumb: cand && cand.length ? cand[cand.length - 1].url : null,
-    status: video && !priv ? 'pending' : 'skipped',
-    note: !video ? 'Post sem vídeo' : priv ? 'Perfil privado: não dá para baixar sem a conta' : '',
+    status: 'pending',
+    note: '',
+    kind: gallery ? 'gallery' : 'video',
+    files,
+    caption,
+    owner,
+    // What the versions before 1.2 skipped (posts without video, private profiles).
+    oldSkip: !video || priv,
   };
+  if (!files.length) {
+    // Without the files' addresses: videos go through yt-dlp, by the public link.
+    item.kind = 'video';
+    if (!video || priv) {
+      item.status = 'skipped';
+      item.note = !video ? 'Post sem vídeo' : 'Perfil privado: não dá para baixar sem a conta';
+    }
+  }
+  return item;
 }
 
 /**
@@ -300,4 +345,4 @@ function createInstagram({ getJson, getCsrf = async () => '', getUserId = async 
   return { me, collections, collectionPosts, resolve };
 }
 
-module.exports = { createInstagram, findUsernameJs, SAVED_LINKS_JS, parseCollectionLink, collectionLink, collectionsFromLinks, postItem, hasVideo, ALL };
+module.exports = { createInstagram, findUsernameJs, SAVED_LINKS_JS, parseCollectionLink, collectionLink, collectionsFromLinks, postItem, postFiles, hasVideo, ALL };

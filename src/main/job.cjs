@@ -5,7 +5,11 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const Y = require('./ytdlp.cjs');
+const D = require('./direct.cjs');
 const { historyKey } = require('./history.cjs');
+
+// Instagram posts fetched straight from its file servers, this many at a time.
+const PARALLEL = 4;
 
 const LOG_LINES = 500;
 
@@ -21,6 +25,7 @@ function emptyState() {
     current: null,
     counts: { total: 0, done: 0, error: 0, skipped: 0, exists: 0, pending: 0 },
     bytes: 0,
+    estimate: null, // { total, remaining, free } in bytes (guesses until each file is done)
     speed: null,
     eta: null,
     startedAt: null,
@@ -36,7 +41,7 @@ function emptyState() {
  *   use cookies: every video is fetched without the account.
  * history: remembers everything downloaded (see history.cjs).
  */
-function createJob({ tools, history = null, resolvers = [], cookiesFor = async () => null, onState = () => {}, log = () => {}, extraArgs = [], retryWaitMs = 60000 }) {
+function createJob({ tools, history = null, resolvers = [], cookiesFor = async () => null, onState = () => {}, log = () => {}, extraArgs = [], retryWaitMs = 60000, parallel = PARALLEL, confirmSpace = null, diskFree = null }) {
   let state = emptyState();
   let child = null;
   let stopping = false;
@@ -47,6 +52,7 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
   let runStarted = 0;
   let runFinished = 0;
   let waitCancel = null;
+  let directAbort = null;
 
   function emitNow() {
     clearTimeout(timer);
@@ -80,6 +86,72 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
     }
     state.counts = c;
     state.bytes = bytes;
+    state.estimate = estimate();
+  }
+
+  // ---- How much space the run takes on disk ----
+  // Each file still to come is guessed from its length (or its number of pictures), using what
+  // the files already downloaded in this run weigh; before the first ones, from typical sizes.
+  const PER_SECOND = { instagram: 0.2e6, best: 0.6e6, 1080: 0.5e6, 720: 0.25e6, mp3: 0.03e6 };
+  let freeCache = { at: 0, folder: '', free: null };
+  function freeSpace(folder) {
+    if (!folder) return null;
+    if (diskFree) return diskFree(folder);
+    if (freeCache.folder === folder && Date.now() - freeCache.at < 10000) return freeCache.free;
+    let dir = folder;
+    let free = null;
+    for (let i = 0; i < 20 && dir; i++) {
+      try {
+        const st = fs.statfsSync(dir);
+        free = Number(st.bavail) * Number(st.bsize);
+        break;
+      } catch {
+        const up = path.dirname(dir);
+        if (up === dir) break;
+        dir = up;
+      }
+    }
+    freeCache = { at: Date.now(), folder, free };
+    return free;
+  }
+  function estimate() {
+    const fmt = (opts && opts.format) || 'best';
+    const rate = { instagram: [0, 0], youtube: [0, 0] }; // [bytes, seconds] of finished videos
+    const pics = [0, 0]; // [bytes, pictures] of finished picture posts
+    for (const g of state.groups)
+      for (const it of g.items) {
+        if (it.status !== 'done' || !it.size) continue;
+        const nImg = (it.files || []).filter((f) => f.kind === 'image').length;
+        const vidSecs = (it.files || []).filter((f) => f.kind === 'video').reduce((n, f) => n + (f.duration || 0), 0) || it.duration || 0;
+        if (nImg && !vidSecs) {
+          pics[0] += it.size;
+          pics[1] += nImg;
+        } else if (vidSecs > 0 && !nImg) {
+          const r = rate[it.platform === 'instagram' ? 'instagram' : 'youtube'];
+          r[0] += it.size;
+          r[1] += vidSecs;
+        }
+      }
+    const perSec = (platform) => {
+      const r = rate[platform === 'instagram' ? 'instagram' : 'youtube'];
+      if (r[1] >= 60) return r[0] / r[1];
+      return platform === 'instagram' && fmt !== 'mp3' ? PER_SECOND.instagram : PER_SECOND[fmt] || PER_SECOND.best;
+    };
+    const perPic = pics[1] >= 3 ? pics[0] / pics[1] : 300e3;
+    let done = 0;
+    let remaining = 0;
+    for (const g of state.groups)
+      for (const it of g.items) {
+        if (it.status === 'done') done += it.size || 0;
+        if (it.status !== 'pending' && it.status !== 'busy') continue;
+        let guess = 0;
+        if (it.files && it.files.length && fmt !== 'mp3') {
+          for (const f of it.files) guess += f.kind === 'image' ? perPic : (f.duration || 30) * perSec(it.platform);
+        } else guess = (it.duration || (it.platform === 'instagram' ? 30 : 300)) * perSec(it.platform);
+        remaining += guess;
+      }
+    if (!state.groups.length) return null;
+    return { total: Math.round(done + remaining), remaining: Math.round(remaining), free: freeSpace(opts && opts.folder) };
   }
 
   function setPhase(phase, message = '') {
@@ -208,13 +280,50 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
         it.status = 'exists';
         it.note = 'Já estava na pasta';
       }
+      skipPassed(g);
+    }
+  }
+
+  /**
+   * Posts that versions before 1.2 skipped (pictures, private profiles) are not fetched again
+   * for collections that were already downloaded: in a collection, the posts lying between
+   * videos already downloaded were passed by an earlier run. Posts saved after it (above the
+   * newest one downloaded) and ones it never reached (below the last one) are fetched.
+   */
+  function skipPassed(g) {
+    if (g.platform !== 'instagram' || g.single) return;
+    const hits = [];
+    g.items.forEach((it, i) => it.status === 'exists' && hits.push(i));
+    if (hits.length < 2) return;
+    for (let i = hits[0] + 1; i < hits[hits.length - 1]; i++) {
+      const it = g.items[i];
+      if (it.status === 'pending' && it.oldSkip) {
+        it.status = 'skipped';
+        it.note = 'Já tinha passado (versão anterior)';
+      }
     }
   }
 
   async function downloadGroup(g, gi) {
-    const todo = g.items.filter((it) => it.status === 'pending');
+    let todo = g.items.filter((it) => it.status === 'pending');
     if (!todo.length) return;
     fs.mkdirSync(g.folder, { recursive: true });
+    const mp3 = opts.format === 'mp3';
+    if (mp3) {
+      // Only the sound: posts with pictures only have nothing to give.
+      for (const it of todo) if (it.files && it.files.length && !it.files.some((f) => f.kind === 'video')) {
+        it.status = 'skipped';
+        it.note = 'Post sem vídeo';
+      }
+      todo = todo.filter((it) => it.status === 'pending');
+    } else {
+      const direct = todo.filter((it) => it.files && it.files.length);
+      if (direct.length) await downloadDirect(g, gi, direct);
+      if (stopping) return;
+      // Videos whose file address no longer works go through yt-dlp, by the post's link.
+      todo = todo.filter((it) => it.status === 'pending' && (!it.files || !it.files.length || it.viaYtdlp));
+    }
+    if (!todo.length) return;
     const batch = path.join(os.tmpdir(), `baixador-${process.pid}-${Date.now()}.txt`);
     fs.writeFileSync(batch, todo.map((it) => it.url).join('\n') + '\n');
     const byId = new Map(todo.map((it) => [it.id, it]));
@@ -337,6 +446,108 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
     emitNow();
   }
 
+  const captionText = (it) => [it.caption, '', it.owner, it.url].filter((x, i) => x || i === 1).join('\n') + '\n';
+
+  /** Instagram posts straight from its file servers, several at a time, without the account. */
+  async function downloadDirect(g, gi, items) {
+    const ctrl = new AbortController();
+    directAbort = () => ctrl.abort();
+    const samples = []; // [time, bytes] for the speed
+    let moved = 0;
+    const active = new Set();
+    addLog(`> ${items.length} posts direto dos servidores do Instagram, ${parallel} por vez → ${g.folder}`);
+    const tick = (it, extra) => {
+      const now = Date.now();
+      samples.push([now, moved]);
+      while (samples.length > 2 && now - samples[0][0] > 4000) samples.shift();
+      const span = (now - samples[0][0]) / 1000;
+      const speed = span > 0.5 ? (moved - samples[0][1]) / span : null;
+      state.speed = speed;
+      state.current = { group: gi, id: it.id, title: it.title, thumb: it.thumb, progress: it.progress, downloaded: extra.downloaded, total: extra.total, speed, eta: null, step: 'download', parts: 1, page: extra.page, pages: extra.pages, active: active.size };
+      emit();
+    };
+    try {
+      await D.pool(items, parallel, async (it) => {
+        if (stopping || it.status !== 'pending') return;
+        it.status = 'busy';
+        it.progress = 0;
+        active.add(it);
+        const gallery = it.kind === 'gallery' || it.files.length > 1;
+        const finalDir = gallery ? path.join(g.folder, `${Y.safeName(it.title, 80)} [${it.id}]`) : null;
+        const workDir = gallery ? finalDir + '.baixando' : null;
+        let size = 0;
+        try {
+          if (gallery) {
+            fs.rmSync(workDir, { recursive: true, force: true });
+            fs.mkdirSync(workDir, { recursive: true });
+            const pad = String(it.files.length).length < 2 ? 2 : String(it.files.length).length;
+            for (let i = 0; i < it.files.length; i++) {
+              if (stopping) throw Object.assign(new Error('parado'), { aborted: true });
+              const f = it.files[i];
+              const dest = path.join(workDir, `${String(i + 1).padStart(pad, '0')}.${D.extOf(f.url, f.kind)}`);
+              size += await D.getFile(f.url, dest, {
+                signal: ctrl.signal,
+                onBytes: (n, got, total) => {
+                  moved += n;
+                  it.progress = Math.min(0.999, (i + (total ? got / total : 0)) / it.files.length);
+                  tick(it, { downloaded: got, total, page: i + 1, pages: it.files.length });
+                },
+              });
+            }
+            fs.writeFileSync(path.join(workDir, 'legenda.txt'), captionText(it));
+            fs.rmSync(finalDir, { recursive: true, force: true });
+            fs.renameSync(workDir, finalDir);
+            it.file = finalDir;
+          } else {
+            const f = it.files[0];
+            const dest = path.join(g.folder, `${Y.safeName(it.title, 150)} [${it.id}].${D.extOf(f.url, f.kind)}`);
+            size = await D.getFile(f.url, dest, {
+              signal: ctrl.signal,
+              onBytes: (n, got, total) => {
+                moved += n;
+                it.progress = total ? Math.min(0.999, got / total) : 0;
+                tick(it, { downloaded: got, total });
+              },
+            });
+            it.file = dest;
+            // The post's caption next to the video, with the same name.
+            if (it.caption) fs.writeFileSync(dest.replace(/\.\w+$/, '.txt'), captionText(it));
+          }
+          it.status = 'done';
+          it.progress = 1;
+          it.size = size;
+          it.note = '';
+          if (history) history.add({ key: hkey(it), title: it.title, url: it.url, file: it.file, group: g.title });
+          runFinished++;
+          updateEta();
+        } catch (err) {
+          if (workDir) fs.rmSync(workDir, { recursive: true, force: true });
+          it.progress = 0;
+          if (err.aborted || stopping) {
+            it.status = 'pending';
+          } else if (!gallery && it.files[0].kind === 'video') {
+            // Try the usual way (yt-dlp, by the post's link).
+            addLog(`${it.id}: ${err.message}; tentando pelo yt-dlp`);
+            it.status = 'pending';
+            it.viaYtdlp = true;
+          } else {
+            addLog(`${it.id}: ${err.message}`);
+            it.status = 'error';
+            it.error = err.message;
+            it.note = err.status === 403 || err.status === 410 ? 'O endereço das imagens expirou; baixe a coleção de novo' : 'Falhou: ' + err.message;
+          }
+        } finally {
+          active.delete(it);
+          if (state.current && state.current.id === it.id) state.current = null;
+          emitNow();
+        }
+      });
+    } finally {
+      directAbort = null;
+      state.current = null;
+    }
+  }
+
   function updateEta() {
     recount();
     const elapsed = (Date.now() - runStarted) / 1000;
@@ -417,6 +628,21 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
       if (opts.limit > 0) for (const g of groups) g.items = g.items.slice(0, opts.limit);
       placeGroups(groups);
       state.groups = groups;
+      // Not enough room on the disk for what is coming: ask before starting.
+      recount();
+      const est = state.estimate;
+      if (confirmSpace && est && est.free != null && est.remaining > est.free) {
+        addLog(`Espaço: ~${Math.round(est.remaining / 1e6)} MB a baixar, ${Math.round(est.free / 1e6)} MB livres`);
+        state.message = 'Pode faltar espaço no disco. Esperando a sua confirmação…';
+        emitNow();
+        const go = await confirmSpace(est);
+        state.message = '';
+        if (!go) {
+          addLog('Cancelado por falta de espaço no disco');
+          stopping = true;
+          return;
+        }
+      }
       await download();
     });
   }
@@ -442,8 +668,52 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
     stopping = true;
     addLog('Parando…');
     if (waitCancel) waitCancel();
+    if (directAbort) directAbort();
     Y.killTree(child);
     emitNow();
+  }
+
+  /**
+   * "Começar do zero": the files of this run's lists (downloaded now or before) go to the
+   * Recycle Bin through `trash(path)`, and the history forgets them, so the same links can be
+   * downloaded again from the start. Resolves with how many files and entries were dropped.
+   */
+  async function forget(trash) {
+    if (running) throw new Error('Pare o download antes.');
+    const keys = [];
+    const paths = new Set();
+    for (const g of state.groups) {
+      const ids = new Set(g.items.map((it) => String(it.id)));
+      for (const it of g.items) {
+        const k = hkey(it);
+        keys.push(k);
+        const e = history && history.get(k);
+        if (e && e.file) paths.add(e.file);
+        if (it.file) paths.add(it.file);
+      }
+      // Also what is in the list's folder under these posts' ids ("Título [id].mp4", "Título [id]").
+      let names = [];
+      try {
+        names = fs.readdirSync(g.folder);
+      } catch {}
+      for (const n of names) {
+        const m = /\[([\w-]+)\](?:\.\w+)?$/.exec(n);
+        if (m && ids.has(m[1])) paths.add(path.join(g.folder, n));
+      }
+    }
+    let files = 0;
+    for (const p of paths) {
+      if (!fs.existsSync(p)) continue;
+      try {
+        await trash(p);
+        files++;
+      } catch (err) {
+        addLog(`lixeira ${p}: ${err.message}`);
+      }
+    }
+    const entries = history ? history.removeMany(keys) : 0;
+    addLog(`Começar do zero: ${files} arquivos para a Lixeira, ${entries} itens esquecidos no histórico`);
+    return { files, entries };
   }
 
   function reset() {
@@ -461,7 +731,7 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
     return res.groups;
   }
 
-  return { start, retry, stop, reset, probe, getState: () => (recount(), state), isRunning: () => running };
+  return { start, retry, stop, reset, forget, probe, lastOptions: () => opts, getState: () => (recount(), state), isRunning: () => running };
 }
 
 module.exports = { createJob, emptyState };

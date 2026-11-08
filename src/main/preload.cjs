@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('baixador', {
   retry: () => ipcRenderer.invoke('job:retry'),
   stop: () => ipcRenderer.invoke('job:stop'),
   reset: () => ipcRenderer.invoke('job:reset'),
+  fromScratch: () => ipcRenderer.invoke('job:fromScratch'),
   version: () => ipcRenderer.invoke('app:version'),
   info: () => ipcRenderer.invoke('app:info'),
   login: (site) => ipcRenderer.invoke('account:login', site),

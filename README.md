@@ -21,7 +21,11 @@ O programa mostra o que está fazendo o tempo todo: quantos vídeos encontrou, q
 
 ## Instagram e YouTube conectados (opcional)
 
-Para entrar, o programa abre o Chrome ou o Edge do computador numa janela separada (perfil próprio, sem seus favoritos nem outras contas); quando você termina de entrar, ele copia a sessão para o programa e fecha o navegador. A senha não passa pelo programa. As contas e servem **só para listar**: as coleções salvas do Instagram e playlists privadas do YouTube. Cada vídeo é baixado pelo link público, sem a conta, para não arriscar bloqueio. Posts de perfis privados não dão para baixar assim e aparecem como pulados.
+Para entrar, o programa abre o Chrome ou o Edge do computador numa janela separada (perfil próprio, sem seus favoritos nem outras contas); quando você termina de entrar, ele copia a sessão para o programa e fecha o navegador. A senha não passa pelo programa. As contas e servem **só para listar**: as coleções salvas do Instagram e playlists privadas do YouTube. Os arquivos nunca são baixados com a conta: os posts das coleções vêm direto dos servidores de arquivos do Instagram (4 ao mesmo tempo), pelos endereços que a lista já traz, e os vídeos do YouTube pelo link público. Um post com um vídeo só vira um arquivo (com um `.txt` da legenda ao lado); fotos e carrosséis (várias páginas, de foto ou vídeo) viram uma pasta própria, `Título [código]`, com `01.jpg`, `02.mp4`… e `legenda.txt`.
+
+Posts de foto e de perfis privados que versões antes da 1.2 pularam não são buscados de novo: numa coleção, os que ficam entre vídeos já baixados contam como "já tinham passado". Os salvos depois e os que o download ainda não alcançou são baixados.
+
+Antes de baixar, o programa estima o espaço que a lista vai ocupar (pela duração de cada vídeo e pelo número de fotos, ajustando pelo que já baixou) e pergunta se quer continuar quando passa do espaço livre. "Começar do zero" manda os arquivos da lista para a Lixeira, esquece o histórico dela e baixa tudo de novo.
 
 ## Histórico
 
@@ -49,7 +53,8 @@ Igual ao Music Tag Player: usa o [yt-dlp](https://github.com/yt-dlp/yt-dlp), bai
 | `src/main/tools.cjs` | Baixa e atualiza yt-dlp e ffmpeg |
 | `src/main/job.cjs` | Uma rodada: preparar, listar, baixar, parar, tentar de novo |
 | `src/main/history.cjs` | Histórico do que já foi baixado |
-| `src/main/instagram.cjs` | Lê as coleções salvas do Instagram (só a lista de links) |
+| `src/main/instagram.cjs` | Lê as coleções salvas do Instagram (a lista de posts e os endereços dos arquivos) |
+| `src/main/direct.cjs` | Baixa arquivos direto do servidor de arquivos, vários ao mesmo tempo |
 | `src/main/accounts.cjs` | Login do Instagram e do YouTube em sessões do programa |
 | `src/main/mcp.cjs` | Servidor MCP local para Claude e Codex |
 | `src/mcp/bridge.cjs` | Ponte stdio usada por `BaixadorDeVideos.exe --mcp` |

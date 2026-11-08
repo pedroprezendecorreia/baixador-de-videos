@@ -1,7 +1,8 @@
-Versão 1.1.4: as coleções do Instagram voltam a aparecer.
+Versão 1.2.0: coleções do Instagram completas e mais rápidas.
 
-- O Instagram desativou o endereço que o programa usava para listar as coleções (ele passou a responder "página não encontrada"). Agora o programa lê as coleções da sua página "Salvos", aberta escondida no mesmo Chrome/Edge em que você entrou.
-- Os posts de cada coleção vêm da lista de todos os seus salvos, filtrada pela coleção, quando o endereço antigo da coleção também não responde.
-- O nome de usuário é lido do próprio site uma vez e guardado, sem o pedido que o Instagram recusava ("pediu uma pausa").
-- O navegador escondido se apresenta como o Chrome/Edge normal e, se o perfil tiver perdido o login, recebe os cookies que o programa guardou.
-- O log registra o que o Instagram respondeu e quantas coleções foram lidas. Não precisa conectar de novo.
+- Fotos e carrosséis: cada post com várias páginas (fotos, vídeos ou misturado) vira uma pasta própria dentro da pasta da coleção, com todas as páginas em ordem (01.jpg, 02.mp4…) e um legenda.txt com o texto, o autor e o link do post. Um post com um vídeo só continua como um arquivo, agora com a legenda num .txt ao lado.
+- Mais rápido: os posts do Instagram são baixados direto dos servidores de arquivos dele, 4 ao mesmo tempo, sem a conta. Se o endereço de um vídeo não funcionar mais, ele é baixado do jeito de antes.
+- Posts de perfis privados que estão nas suas coleções agora também são baixados.
+- Os posts de foto (e de perfis privados) que as versões anteriores pularam não são buscados de novo: numa coleção, os que ficam entre vídeos já baixados contam como "já tinham passado". Os salvos depois e os que o download ainda não tinha alcançado são baixados.
+- Estimativa de espaço em disco, também para canais e playlists do YouTube: aparece durante o download (quanto ainda vai ocupar e quanto há livre). Se passar do espaço livre, o programa pergunta antes de começar se quer continuar.
+- "Começar do zero": manda os arquivos da lista para a Lixeira do Windows (dá para recuperar), esquece o histórico dela e baixa tudo de novo.

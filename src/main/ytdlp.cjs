@@ -387,9 +387,14 @@ function existingIds(folder, audio) {
     return ids;
   }
   for (const n of names) {
-    if (/\.(part|ytdl|temp|tmp)$/i.test(n) || /\.part-Frag/i.test(n) || /\.f\d+\.\w+$/.test(n)) continue;
+    if (/\.(part|ytdl|temp|tmp|txt)$/i.test(n) || /\.part-Frag/i.test(n) || /\.f\d+\.\w+$/.test(n)) continue;
     const m = /\[([\w-]+)\]\.(\w+)$/.exec(n);
-    if (!m) continue;
+    if (!m) {
+      // A post with several pages is a folder of its own: "Título [código]".
+      const d = /\[([\w-]+)\]$/.exec(n);
+      if (d && audio !== true) ids.add(d[1]);
+      continue;
+    }
     const isAudio = /^(mp3|m4a|opus|ogg|wav|aac|flac)$/i.test(m[2]);
     if (audio === undefined || audio === isAudio) ids.add(m[1]);
   }

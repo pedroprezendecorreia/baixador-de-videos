@@ -88,6 +88,22 @@ function createHistory(file) {
     return true;
   }
 
+  function get(key) {
+    load();
+    return keys.has(key) ? entries.find((e) => e.key === key) || null : null;
+  }
+
+  /** Forgets several at once (one rewrite of the file). */
+  function removeMany(list) {
+    load();
+    const drop = new Set(list.filter((k) => keys.has(k)));
+    if (!drop.size) return 0;
+    for (const k of drop) keys.delete(k);
+    entries = entries.filter((e) => !drop.has(e.key));
+    rewrite();
+    return drop.size;
+  }
+
   function clear() {
     keys = new Set();
     entries = [];
@@ -99,7 +115,7 @@ function createHistory(file) {
     fs.writeFileSync(file, entries.map((e) => JSON.stringify(e)).join('\n') + (entries.length ? '\n' : ''));
   }
 
-  return { has, add, list, count, remove, clear, file };
+  return { has, add, get, list, count, remove, removeMany, clear, file };
 }
 
 module.exports = { createHistory, historyKey };
