@@ -101,7 +101,7 @@ test('downloads every page of every post, several at a time, into a folder per p
     const { run, states } = jobFor(() => [m.photo, m.reel, m.carousel, m.videos, m.priv].map(IG.postItem), { history: hist });
     const s = await run(folder);
     assert.strictEqual(s.phase, 'done', s.log.join('\n'));
-    assert.deepStrictEqual(s.groups[0].items.map((i) => i.status), ['done', 'done', 'done', 'done', 'done']);
+    assert.deepStrictEqual(s.groups[0].items.map((i) => i.status), ['done', 'done', 'done', 'done', 'done'], s.groups[0].items.map((i) => i.note).join(' | '));
     const dir = path.join(folder, 'Instagram - Coleção');
     const names = fs.readdirSync(dir).sort();
     assert.deepStrictEqual(names, ['Carrossel de vídeos · @autor [CARR2]', 'Carrossel_ foto, vídeo, foto · @autor [CARR1]', 'Perfil privado · @fechado [PRIV1].mp4', 'Perfil privado · @fechado [PRIV1].txt', 'Uma foto · @autor [FOTO1]', 'Um reel · @autor [REEL1].mp4', 'Um reel · @autor [REEL1].txt'].sort());

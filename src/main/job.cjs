@@ -512,7 +512,7 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
             }
             fs.writeFileSync(path.join(workDir, 'legenda.txt'), captionText(it));
             fs.rmSync(finalDir, { recursive: true, force: true });
-            fs.renameSync(workDir, finalDir);
+            await D.renameRetry(workDir, finalDir);
             it.file = finalDir;
           } else {
             const f = it.files[0];

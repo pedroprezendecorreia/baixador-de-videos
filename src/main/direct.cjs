@@ -32,7 +32,9 @@ function getFile(url, dest, { signal = null, onBytes = () => {}, timeoutMs = 600
       const out = fs.createWriteStream(tmp);
       const total = Number(res.headers['content-length']) || null;
       let got = 0;
+      let failed = false;
       const fail = (err) => {
+        failed = true;
         out.destroy();
         fs.rmSync(tmp, { force: true });
         reject(signal && signal.aborted ? Object.assign(new Error('parado'), { aborted: true }) : err);
@@ -44,10 +46,13 @@ function getFile(url, dest, { signal = null, onBytes = () => {}, timeoutMs = 600
       res.on('error', fail);
       out.on('error', fail);
       res.on('aborted', () => fail(new Error('a conexão caiu')));
-      out.on('finish', () => {
+      // 'close', not 'finish': on Windows the file is still open at 'finish', and its folder
+      // (a post's .baixando folder) cannot be renamed until it is closed.
+      out.on('close', async () => {
+        if (failed) return;
         if (total && got < total) return fail(new Error('o arquivo veio incompleto'));
         try {
-          fs.renameSync(tmp, dest);
+          await renameRetry(tmp, dest);
           resolve(got);
         } catch (err) {
           reject(err);
@@ -58,6 +63,21 @@ function getFile(url, dest, { signal = null, onBytes = () => {}, timeoutMs = 600
     req.setTimeout(timeoutMs, () => req.destroy(new Error('o servidor parou de responder')));
     req.on('error', (err) => reject(signal && signal.aborted ? Object.assign(new Error('parado'), { aborted: true }) : err));
   });
+}
+
+/**
+ * fs.rename that tries again for a moment when Windows says the file or folder is busy
+ * (an antivirus or the search indexer often opens a file that was just written).
+ */
+async function renameRetry(from, to, tries = 10) {
+  for (let i = 0; ; i++) {
+    try {
+      return fs.renameSync(from, to);
+    } catch (err) {
+      if (i >= tries - 1 || !['EPERM', 'EBUSY', 'EACCES'].includes(err.code)) throw err;
+      await new Promise((r) => setTimeout(r, 100 * (i + 1)));
+    }
+  }
 }
 
 /** The file extension of a CDN address (…/photo.webp?…), or the usual one for its kind. */
@@ -83,4 +103,4 @@ async function pool(list, n, fn) {
   await Promise.all(Array.from({ length: Math.min(n, list.length) }, worker));
 }
 
-module.exports = { getFile, extOf, pool, UA };
+module.exports = { getFile, extOf, pool, renameRetry, UA };
