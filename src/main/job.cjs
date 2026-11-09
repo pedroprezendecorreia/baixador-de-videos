@@ -12,6 +12,7 @@ const { historyKey } = require('./history.cjs');
 const PARALLEL = 4;
 
 const LOG_LINES = 500;
+const BOT = /verificação de robô/;
 
 function emptyState() {
   return {
@@ -324,6 +325,7 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
       todo = todo.filter((it) => it.status === 'pending' && (!it.files || !it.files.length || it.viaYtdlp));
     }
     if (!todo.length) return;
+    let botHit = false;
     const batch = path.join(os.tmpdir(), `baixador-${process.pid}-${Date.now()}.txt`);
     fs.writeFileSync(batch, todo.map((it) => it.url).join('\n') + '\n');
     const byId = new Map(todo.map((it) => [it.id, it]));
@@ -407,6 +409,15 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
         it.error = ev.message;
         it.note = Y.friendlyError(ev.message);
         it.status = it.note === 'Post sem vídeo' ? 'skipped' : 'error';
+        // YouTube asks "are you a robot?": every next video would fail the same way, and
+        // insisting makes it worse. Stop here; the run waits a while and goes on (see download()).
+        if (BOT.test(it.note) && !botHit) {
+          botHit = true;
+          it.status = 'pending';
+          it.note = '';
+          addLog('O YouTube pediu verificação de robô; pausando os downloads');
+          Y.killTree(child);
+        }
         if (cur && cur.item === it) cur = null;
         state.current = null;
         updateEta();
@@ -432,8 +443,12 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
       fs.rmSync(batch, { force: true });
     }
     for (const it of todo) {
+      if (botHit && it.status === 'error' && BOT.test(it.note || '')) {
+        it.status = 'pending';
+        it.note = '';
+      }
       if (it.status === 'busy' || it.status === 'pending') {
-        if (stopping) {
+        if (stopping || botHit) {
           it.status = 'pending';
           it.progress = 0;
         } else {
@@ -444,6 +459,7 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
     }
     state.current = null;
     emitNow();
+    return { bot: botHit };
   }
 
   const captionText = (it) => [it.caption, '', it.owner, it.url].filter((x, i) => x || i === 1).join('\n') + '\n';
@@ -561,42 +577,62 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
     for (let gi = 0; gi < state.groups.length; gi++) {
       if (stopping) break;
       const g = state.groups[gi];
-      await downloadGroup(g, gi);
-      // Without the account Instagram sometimes asks for a pause: wait, then try those again.
+      let res = await downloadGroup(g, gi);
+      // Instagram (without the account) asks for a pause, or YouTube asks "are you a robot?":
+      // wait, longer each time, then go on from where it stopped.
       for (let attempt = 1; attempt <= 3 && !stopping; attempt++) {
         const limited = g.items.filter((it) => it.status === 'error' && /limitou/.test(it.note || ''));
-        if (!limited.length) break;
-        const secs = Math.round((retryWaitMs * attempt) / 1000);
-        addLog(`O Instagram limitou os pedidos; tentando ${limited.length} de novo em ${secs} s (tentativa ${attempt} de 3)`);
-        state.message = `O Instagram pediu uma pausa. Tentando de novo em ${secs} s…`;
-        emitNow();
+        const bot = res && res.bot;
+        if (!limited.length && !bot) break;
+        const ms = (bot ? retryWaitMs * 5 : retryWaitMs) * attempt;
+        const until = Date.now() + ms;
+        addLog(bot ? `Esperando ${Math.round(ms / 60000)} min antes de continuar (tentativa ${attempt} de 3)` : `O Instagram limitou os pedidos; tentando ${limited.length} de novo em ${Math.round(ms / 1000)} s (tentativa ${attempt} de 3)`);
+        const label = bot ? 'O YouTube pediu verificação de robô. Continuando sozinho em' : 'O Instagram pediu uma pausa. Tentando de novo em';
+        const show = () => {
+          const left = Math.max(0, Math.round((until - Date.now()) / 1000));
+          state.message = `${label} ${left >= 60 ? Math.ceil(left / 60) + ' min' : left + ' s'}…`;
+          state.waitUntil = until;
+          emitNow();
+        };
+        show();
         await new Promise((r) => {
-          const t = setTimeout(r, retryWaitMs * attempt);
-          waitCancel = () => {
+          const iv = setInterval(show, 5000);
+          const t = setTimeout(done, ms);
+          function done() {
+            clearInterval(iv);
             clearTimeout(t);
             r();
-          };
+          }
+          waitCancel = done;
         });
         waitCancel = null;
         state.message = '';
+        state.waitUntil = null;
         if (stopping) break;
         for (const it of limited) {
           it.status = 'pending';
           it.note = '';
         }
-        await downloadGroup(g, gi);
+        res = await downloadGroup(g, gi);
+        if (attempt === 3 && res && res.bot) {
+          // Still blocked: leave the rest for later instead of insisting.
+          endMessage = 'O YouTube continua pedindo verificação de robô. Espere algumas horas e clique em "Continuar de onde parou".';
+          stopping = true;
+        }
       }
     }
   }
 
+  let endMessage = '';
   async function guard(fn) {
     if (running) throw new Error('Já existe um download em andamento.');
     running = true;
     stopping = false;
+    endMessage = '';
     try {
       await fn();
       state.finishedAt = Date.now();
-      setPhase(stopping ? 'stopped' : 'done');
+      setPhase(stopping ? 'stopped' : 'done', endMessage);
     } catch (err) {
       addLog('ERRO: ' + (err && err.stack ? err.stack : err));
       state.finishedAt = Date.now();

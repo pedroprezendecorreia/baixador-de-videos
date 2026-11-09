@@ -255,3 +255,36 @@ test('a video whose file address stopped working is fetched the usual way (yt-dl
     s3.close();
   }
 });
+
+test('YouTube asks "are you a robot?": the run stops at once, waits, and goes on from there', { skip: process.platform === 'win32' ? 'the fake yt-dlp is a script' : false, timeout: 60000 }, async () => {
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bx-bot-'));
+  process.env.FAKE_YTDLP_STATE = stateDir;
+  fs.writeFileSync(path.join(stateDir, 'bot-bbbbbbbbbbb'), '');
+  const ids = ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc', 'ddddddddddd'];
+  const messages = [];
+  const job = createJob({
+    tools: { ensure: async () => ({ ytdlp: path.join(__dirname, 'fixtures', 'fake-ytdlp.cjs'), version: 'test', ffmpegLocation: null, jsRuntime: null }) },
+    retryWaitMs: 100,
+    onState: (s) => s.message && messages.push(s.message),
+    resolvers: [async (link) => ({ link, title: 'Canal', platform: 'youtube', single: false, items: ids.map((id) => ({ id, platform: 'youtube', title: id, url: 'https://www.youtube.com/watch?v=' + id, duration: 30, status: 'pending' })) })],
+  });
+  const s = await job.start({ links: 'https://www.youtube.com/@canal/shorts', folder: fs.mkdtempSync(path.join(os.tmpdir(), 'bx-v12-')), format: 'best' });
+  assert.deepStrictEqual(s.groups[0].items.map((i) => i.status), ['done', 'done', 'done', 'done'], s.log.join('\n'));
+  const calls = fs.readFileSync(path.join(stateDir, 'calls.txt'), 'utf8').trim().split('\n');
+  assert.strictEqual(calls.length, 2);
+  assert.strictEqual(calls[1], 'bbbbbbbbbbb,ccccccccccc,ddddddddddd', 'went on from the video that was refused');
+  assert.ok(messages.some((m) => /verificação de robô/.test(m)), messages.join(' | '));
+  assert.strictEqual(s.message, '');
+
+  // Still refused after three waits: it stops and leaves the rest for later, saying why.
+  fs.writeFileSync(path.join(stateDir, 'bot-always-ccccccccccc'), '');
+  const job2 = createJob({
+    tools: { ensure: async () => ({ ytdlp: path.join(__dirname, 'fixtures', 'fake-ytdlp.cjs'), version: 'test', ffmpegLocation: null, jsRuntime: null }) },
+    retryWaitMs: 50,
+    resolvers: [async (link) => ({ link, title: 'Canal', platform: 'youtube', single: false, items: ids.map((id) => ({ id, platform: 'youtube', title: id, url: 'https://www.youtube.com/watch?v=' + id, duration: 30, status: 'pending' })) })],
+  });
+  const s2 = await job2.start({ links: 'https://www.youtube.com/@canal/shorts', folder: fs.mkdtempSync(path.join(os.tmpdir(), 'bx-v12-')), format: 'best' });
+  assert.strictEqual(s2.phase, 'stopped');
+  assert.deepStrictEqual(s2.groups[0].items.map((i) => i.status), ['done', 'done', 'pending', 'pending']);
+  assert.match(s2.message, /Continuar de onde parou/);
+});

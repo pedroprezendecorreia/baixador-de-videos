@@ -1,6 +1,6 @@
 {
   "name": "youtube-baixador",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Baixa vídeos do YouTube e do Instagram para uma pasta do computador, com MCP para Claude e Codex.",
   "author": "Pedro P. Rezende",

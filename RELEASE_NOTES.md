@@ -1,3 +1,10 @@
+Versão 1.2.1: YouTube pedindo verificação de robô.
+
+- Quando o YouTube pede a verificação de robô (acontece depois de muitos downloads seguidos do mesmo endereço de internet), o programa para na hora em vez de continuar errando, espera um pouco (5, depois 10, depois 15 minutos, mostrando quanto falta) e continua sozinho de onde parou. Os vídeos que deram esse erro voltam para a fila.
+- Se mesmo assim o YouTube continuar bloqueando, o download para e avisa: espere algumas horas e clique em "Continuar de onde parou".
+- Pausas curtas entre um vídeo e outro do YouTube, para o site não achar que é um robô. O download de cada vídeo continua na mesma velocidade.
+- Os downloads continuam sem usar a sua conta.
+
 Versão 1.2.0: coleções do Instagram completas e mais rápidas.
 
 - Fotos e carrosséis: cada post com várias páginas (fotos, vídeos ou misturado) vira uma pasta própria dentro da pasta da coleção, com todas as páginas em ordem (01.jpg, 02.mp4…) e um legenda.txt com o texto, o autor e o link do post. Um post com um vídeo só continua como um arquivo, agora com a legenda num .txt ao lado.

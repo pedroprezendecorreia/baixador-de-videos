@@ -182,7 +182,7 @@ function renderDownload(s) {
   const cur = s.current;
   const frac = c.total ? (finished + (cur ? cur.progress || 0 : 0)) / c.total : 0;
   const pos = Math.min(c.total, finished + 1);
-  $('dlTitle').textContent = c.pending ? `Baixando ${pos} de ${c.total}` : 'Terminando…';
+  $('dlTitle').textContent = s.message && s.waitUntil ? 'Pausa pedida pelo site' : c.pending ? `Baixando ${pos} de ${c.total}` : 'Terminando…';
   const bits = [plural(c.done, 'pronto', 'prontos')];
   if (c.exists) bits.push(`${c.exists} já baixados antes`);
   if (c.error) bits.push(plural(c.error, 'com erro', 'com erro'));
@@ -191,7 +191,8 @@ function renderDownload(s) {
   if (eta != null && eta > 0) bits.push('cerca de ' + duration(eta) + ' restantes');
   const est = s.estimate;
   if (est && est.remaining > 0) bits.push(`~${bytes(est.remaining)} ainda a ocupar no disco` + (est.free != null ? ` (${bytes(est.free)} livres)` : ''));
-  $('dlSub').textContent = bits.join(' · ');
+  // A pause asked by the site (Instagram, or YouTube's robot check) is shown instead.
+  $('dlSub').textContent = s.message ? s.message : bits.join(' · ');
   $('dlSub').classList.toggle('bad', !!(est && est.free != null && est.remaining > est.free));
   $('dlBar').style.width = (frac * 100).toFixed(1) + '%';
   $('dlPct').textContent = Math.floor(frac * 100) + '%';
@@ -257,7 +258,7 @@ function renderDone(s) {
     badge.innerHTML = ICONS.stopBig;
     $('sumTitle').textContent = 'Download parado';
     const left = s.estimate && s.estimate.remaining ? ` (~${bytes(s.estimate.remaining)})` : '';
-    $('sumSub').textContent = `${plural(c.done, 'item baixado', 'itens baixados')} · ${plural(c.pending, 'ficou', 'ficaram')} para depois${left}`;
+    $('sumSub').textContent = `${plural(c.done, 'item baixado', 'itens baixados')} · ${plural(c.pending, 'ficou', 'ficaram')} para depois${left}` + (s.message ? '. ' + s.message : '');
   } else {
     badge.className = c.error ? 'badge warn' : 'badge ok';
     badge.innerHTML = c.error ? ICONS.warnBig : ICONS.okBig;

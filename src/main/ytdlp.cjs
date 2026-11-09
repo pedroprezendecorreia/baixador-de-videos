@@ -194,6 +194,9 @@ function downloadArgs({ batchFile, folder, format = 'best', overwrite = false, f
     '--no-mtime',
     // An Instagram post with several videos is a little playlist of its own.
     ...(platform === 'instagram' ? ['--sleep-interval', '3', '--max-sleep-interval', '8'] : ['--no-playlist']),
+    // A short, varying pause between YouTube videos: in a row, without pauses, YouTube soon asks
+    // "are you a robot?" after a hundred or so.
+    ...(platform === 'youtube' ? ['--sleep-requests', '0.75', '--sleep-interval', '2', '--max-sleep-interval', '6'] : []),
     '--retries', '10',
     '--fragment-retries', '10',
     '--extractor-retries', '3',
