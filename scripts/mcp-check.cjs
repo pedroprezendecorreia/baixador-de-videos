@@ -46,7 +46,7 @@ const check = (ok, what) => {
     check(l[0] && l[0].total === 3, 'listar_videos found 3: ' + JSON.stringify(l).slice(0, 300));
   }
   const ig = await c.callTool({ name: 'instagram_colecoes', arguments: {} });
-  check(ig.isError && /não está conectado/.test(ig.content[0].text), 'instagram_colecoes asks to connect');
+  check(ig.isError && /not connected|não está conectado|no está conectado/.test(ig.content[0].text), 'instagram_colecoes asks to connect');
   const r = parse(await c.callTool({ name: 'baixar', arguments: { links: [args.link], pasta: folder, formato: 'best' } }));
   check(typeof r.pedido === 'number', 'baixar queued: ' + JSON.stringify(r));
   let st;
