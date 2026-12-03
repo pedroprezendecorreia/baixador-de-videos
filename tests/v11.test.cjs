@@ -243,7 +243,7 @@ test('the stdio bridge (what "--mcp" runs) passes Claude/Codex requests to the o
   const c2 = new Client({ name: 'teste', version: '1.0.0' });
   await assert.rejects(
     c2.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(__dirname, '..', 'src', 'mcp', 'bridge.cjs')], env: { ...process.env, BAIXADOR_MCP_PORT: '47914' }, stderr: 'pipe' })),
-    /não está aberto/,
+    /is not open/,
   );
   await c2.close().catch(() => {});
 });

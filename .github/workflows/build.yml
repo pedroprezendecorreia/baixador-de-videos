@@ -35,17 +35,52 @@ jobs:
       - name: Build the installer
         run: npm run dist
 
-      - name: Install it the way a user would (silent)
+      - name: Install the latest published release first, with some user data
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -R "${{ github.repository }}" --pattern '*Setup-*.exe' -D previous
+          $old = Get-ChildItem previous -Filter '*.exe' | Select-Object -First 1
+          Write-Host "Previous release: $($old.Name)"
+          Start-Process -FilePath $old.FullName -ArgumentList '/S' -Wait
+          # The data folder keeps the app's original name ("Baixador de Vídeos").
+          $data = Join-Path $env:APPDATA "Baixador de V$([char]0x00ED)deos"
+          New-Item -ItemType Directory -Force $data | Out-Null
+          Set-Content (Join-Path $data 'settings.json') '{"lang":"pt","format":"mp3","marker":"kept-across-update"}'
+          "BX_DATA=$data" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Update to this build the way the app's Update now does (silent)
         shell: pwsh
         run: |
-          $setup = Get-ChildItem release -Filter 'Baixador-de-Videos-Setup-*.exe' | Select-Object -First 1
-          Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
-          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'BaixadorDeVideos.exe' | Select-Object -First 1
-          if (-not $exe) { throw 'The app was not installed' }
+          $setup = Get-ChildItem release -Filter 'Video-Downloader-Setup-*.exe' | Select-Object -First 1
+          Start-Process -FilePath $setup.FullName -ArgumentList '--updated','/S' -Wait
+          $exes = @(Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'BaixadorDeVideos.exe')
+          if ($exes.Count -ne 1) { throw "Expected one installed copy, found $($exes.Count): $($exes.FullName -join ', ')" }
+          $exe = $exes[0]
           Write-Host "Installed at $($exe.FullName)"
-          $lnk = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter '*.lnk' | Where-Object Name -like 'Baixador*'
-          if (-not $lnk) { throw 'The Start menu shortcut was not created' }
+          $places = @("$env:APPDATA\Microsoft\Windows\Start Menu\Programs", [Environment]::GetFolderPath('Desktop'))
+          $lnks = @(Get-ChildItem $places -Recurse -Filter '*.lnk' -ErrorAction SilentlyContinue)
+          Write-Host "Shortcuts: $($lnks.Name -join ', ')"
+          if (-not ($lnks | Where-Object Name -eq 'Video Downloader.lnk')) { throw 'The Video Downloader shortcut was not created' }
+          if ($lnks | Where-Object Name -like 'Baixador*') { throw 'An old Baixador shortcut was left behind' }
+          $settings = Get-Content (Join-Path $env:BX_DATA 'settings.json') -Raw
+          if ($settings -notmatch 'kept-across-update') { throw "User data was lost: $settings" }
+          $apps = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -match 'Video Downloader|Baixador'
+          Write-Host "Installed apps list: $($apps.DisplayName -join ', ')"
+          if (@($apps).Count -ne 1 -or $apps.DisplayName -notmatch '^Video Downloader') { throw 'Windows should list exactly one app, named Video Downloader' }
           "BX_EXE=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: The updated app opens with the same data folder
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath $env:BX_EXE -PassThru
+          Start-Sleep -Seconds 15
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          Stop-Process -Name BaixadorDeVideos -Force -ErrorAction SilentlyContinue
+          Get-ChildItem $env:BX_DATA | Select-Object -ExpandProperty Name
+          if (-not (Test-Path (Join-Path $env:BX_DATA 'Local State'))) { throw 'The app did not use the original data folder' }
+          if (Test-Path (Join-Path $env:APPDATA 'Video Downloader')) { throw 'The app made a new data folder instead of using the original one' }
 
       - name: Serve test videos locally
         shell: pwsh
@@ -94,5 +129,8 @@ jobs:
           $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
           gh release view "v$ver" *> $null
           if ($LASTEXITCODE -eq 0) { Write-Host "v$ver already published"; exit 0 }
-          $setup = Get-ChildItem release -Filter 'Baixador-de-Videos-Setup-*.exe' | Select-Object -First 1
-          gh release create "v$ver" $setup.FullName --target "${{ github.sha }}" --title "Video Downloader $ver" --notes-file RELEASE_NOTES.md
+          $setup = Get-ChildItem release -Filter 'Video-Downloader-Setup-*.exe' | Select-Object -First 1
+          # Only this version's part of the notes (the first "Version ..." section).
+          $notes = ((Get-Content RELEASE_NOTES.md -Raw) -split '(?m)^(?=Version \d)' | Where-Object { $_.Trim() } | Select-Object -First 1).Trim()
+          Set-Content release-notes-this-version.md $notes
+          gh release create "v$ver" $setup.FullName --target "${{ github.sha }}" --title "Video Downloader $ver" --notes-file release-notes-this-version.md

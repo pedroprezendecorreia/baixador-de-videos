@@ -1,3 +1,9 @@
+Version 1.3.1: the app is now called Video Downloader.
+
+- The installer, the shortcuts and the Windows list of apps now say "Video Downloader", and the installer is in US English.
+- Updating keeps everything: your history, settings, folder and connected accounts stay where they were. The AI (MCP) setup keeps working, because the program file is still BaixadorDeVideos.exe.
+- English texts in the app now use US spelling ("recognized", "minimize").
+
 Version 1.3.0: English, Spanish and Portuguese, and updates from inside the app.
 
 - The app now speaks English (the new default), Portuguese and Spanish. Pick the language at the top right; it is remembered. If you already used the app before, it stays in Portuguese until you change it.

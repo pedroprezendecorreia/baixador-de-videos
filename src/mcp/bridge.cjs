@@ -43,7 +43,7 @@ async function ensureApp() {
   if (!APP) return false;
   if (!starting) {
     starting = (async () => {
-      log('abrindo o Baixador de Vídeos');
+      log('opening Video Downloader');
       const env = { ...process.env };
       delete env.ELECTRON_RUN_AS_NODE;
       const child = spawn(APP, [...APP_ARGS, '--minimized'], { detached: true, stdio: 'ignore', env, windowsHide: false });
@@ -87,7 +87,7 @@ async function handle(line) {
       return;
     } catch (err) {
       if (attempt === 0 && (await ensureApp())) continue;
-      errorFor(msg, 'O Baixador de Vídeos não está aberto e não deu para abrir: ' + err.message);
+      errorFor(msg, 'Video Downloader is not open and could not be opened: ' + err.message);
       return;
     }
   }

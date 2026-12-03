@@ -1,4 +1,4 @@
-# Video Downloader (Baixador de Vídeos)
+# Video Downloader
 
 A Windows app that downloads **every video** from a YouTube channel, a channel tab (`/videos`, `/shorts`, `/streams`), a playlist or a single video, Instagram posts and reels, and your **saved Instagram collections**, into a folder you choose. Claude and Codex can use it too (MCP).
 
@@ -8,7 +8,7 @@ The app speaks **English** (default), **Portuguese** and **Spanish**. Pick the l
 
 ## How to use
 
-1. Install it with `Baixador-de-Videos-Setup-<version>.exe` from this repository's **Releases** page.
+1. Install it with `Video-Downloader-Setup-<version>.exe` from this repository's **Releases** page.
 2. Paste the links, one per line. For example:
    - `https://www.youtube.com/@DesignFromHuman/shorts`
    - `https://www.youtube.com/@DesignFromHuman/videos`
@@ -35,7 +35,7 @@ Before downloading, the app estimates how much space the list will take (from ea
 
 ## Privacy
 
-Everything personal stays on **your** computer, in `%APPDATA%\Baixador de Vídeos`: your sign-ins (Instagram, YouTube), your history, your settings and the log. None of it is part of the app, of the installer or of this repository, so nobody who downloads the app gets your accounts or data. The app talks only to YouTube, Instagram and GitHub (to download its tools and check for updates).
+Everything personal stays on **your** computer, in `%APPDATA%\Baixador de Vídeos` (the folder keeps the app's original Portuguese name, so updating from older versions loses nothing): your sign-ins (Instagram, YouTube), your history, your settings and the log. None of it is part of the app, of the installer or of this repository, so nobody who downloads the app gets your accounts or data. The app talks only to YouTube, Instagram and GitHub (to download its tools and check for updates).
 
 ## History
 

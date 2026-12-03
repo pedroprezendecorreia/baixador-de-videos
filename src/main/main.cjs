@@ -21,6 +21,9 @@ if (process.argv.includes('--mcp')) {
 }
 
 function runApp() {
+  // The app was called "Baixador de Vídeos" before 1.3.1. Its data (history, settings, sign-ins)
+  // stays in that folder, so renaming the app loses nothing. Set before the single-instance lock.
+  app.setPath('userData', path.join(app.getPath('appData'), 'Baixador de Vídeos'));
   const { BrowserWindow, ipcMain, dialog, shell, Menu, powerSaveBlocker, nativeTheme, clipboard } = require('electron');
   const { createTools } = require('./tools.cjs');
   const { createJob } = require('./job.cjs');

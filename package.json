@@ -1,6 +1,6 @@
 {
   "name": "youtube-baixador",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "private": true,
   "description": "Downloads YouTube and Instagram videos to a folder on your computer, in English, Portuguese or Spanish, with MCP for Claude and Codex.",
   "author": "Pedro P. Rezende",
@@ -20,12 +20,12 @@
     "electron": "^44.10.1",
     "electron-builder": "^26.18.0"
   },
-  "productName": "Baixador de Vídeos",
+  "productName": "Video Downloader",
   "build": {
     "appId": "io.github.pedroprezendecorreia.youtubebaixador",
-    "productName": "Baixador de Vídeos",
+    "productName": "Video Downloader",
     "executableName": "BaixadorDeVideos",
-    "artifactName": "Baixador-de-Videos-Setup-${version}.${ext}",
+    "artifactName": "Video-Downloader-Setup-${version}.${ext}",
     "directories": {
       "output": "release"
     },
@@ -51,7 +51,7 @@
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Baixador de Vídeos",
+      "shortcutName": "Video Downloader",
       "installerLanguages": [
         "en_US"
       ],
