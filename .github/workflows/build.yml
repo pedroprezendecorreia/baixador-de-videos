@@ -153,10 +153,15 @@ jobs:
         run: |
           dmg=$(ls release/*.dmg | head -1)
           echo "dmg: $dmg ($(du -h "$dmg" | cut -f1))"
-          mnt=$(hdiutil attach "$dmg" -nobrowse -readonly | grep -o '/Volumes/.*' | head -1)
-          cp -R "$mnt/Video Downloader.app" /Applications/
+          mnt=/Volumes/video-downloader-test
+          hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mnt" >/dev/null
+          ls -la "$mnt"
+          src=$(find "$mnt" -maxdepth 1 -name '*.app' | head -1)
+          [ -n "$src" ] || { echo "no .app in the dmg"; exit 1; }
+          cp -R "$src" /Applications/
           hdiutil detach "$mnt"
-          app="/Applications/Video Downloader.app"
+          app="/Applications/$(basename "$src")"
+          [ "$(basename "$src")" = "Video Downloader.app" ] || { echo "the app should be called Video Downloader.app"; exit 1; }
           codesign --verify --deep --strict "$app" && codesign -dv "$app" 2>&1 | grep -E 'Signature|Identifier|Format'
           lipo -archs "$app/Contents/MacOS/$(defaults read "$app/Contents/Info" CFBundleExecutable)"
           echo "BX_EXE=$app/Contents/MacOS/$(defaults read "$app/Contents/Info" CFBundleExecutable)" >> "$GITHUB_ENV"
