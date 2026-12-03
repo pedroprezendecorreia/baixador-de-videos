@@ -4,7 +4,7 @@
   "private": true,
   "description": "Downloads YouTube and Instagram videos to a folder on your computer, in English, Portuguese or Spanish, with MCP for Claude and Codex.",
   "author": "Pedro P. Rezende",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "main": "src/main/main.cjs",
   "scripts": {
     "start": "electron .",

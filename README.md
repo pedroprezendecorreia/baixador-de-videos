@@ -90,3 +90,7 @@ BAIXADOR_TEST_YTDLP=/path/to/yt-dlp BAIXADOR_TEST_SITE=http://127.0.0.1:8766 npm
 ```
 
 On every push, GitHub Actions builds the installer on a Windows machine, installs it, and runs the installed app for real (`scripts/selftest.cjs`): local videos, MP3, and 2 videos from each YouTube link above, with screenshots of each step. When the version in `package.json` changes, a push to `main` publishes the installer to Releases, which is where **Check for updates** finds it. The real-YouTube test is often blocked on GitHub's machine ("confirm you're not a bot", because of the datacenter IP), so it does not block publishing.
+
+## License
+
+[MIT](LICENSE). The software comes "as is", without warranty of any kind; see the license for details. yt-dlp and ffmpeg, which the app downloads on first use, have their own licenses.
