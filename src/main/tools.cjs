@@ -1,4 +1,5 @@
 'use strict';
+const L = require('./i18n.cjs');
 // The two programs that do the real work, fetched on first use and kept in the app's data folder:
 // yt-dlp (reads YouTube, downloads) and, on Windows, ffmpeg (joins the video and audio streams).
 const fs = require('node:fs');
@@ -68,12 +69,12 @@ function createTools({ binDir, jsRuntime = null, log = () => {} }) {
       fs.mkdirSync(binDir, { recursive: true });
       if (!fs.existsSync(ytdlp)) {
         log('Baixando o yt-dlp');
-        onStep({ step: 'ytdlp', progress: 0, label: 'Baixando o yt-dlp (só na primeira vez)' });
-        await fetchFile(RELEASE + assetName(), ytdlp, (p) => onStep({ step: 'ytdlp', progress: p, label: 'Baixando o yt-dlp (só na primeira vez)' }));
+        onStep({ step: 'ytdlp', progress: 0, label: L.t('tools.ytdlp') });
+        await fetchFile(RELEASE + assetName(), ytdlp, (p) => onStep({ step: 'ytdlp', progress: p, label: L.t('tools.ytdlp') }));
         if (process.platform !== 'win32') fs.chmodSync(ytdlp, 0o755);
       } else if (!process.env.BAIXADOR_YTDLP && Date.now() - fs.statSync(ytdlp).mtimeMs > UPDATE_EVERY_MS) {
         // YouTube changes often and old yt-dlp versions stop working: update every few days.
-        onStep({ step: 'update', progress: null, label: 'Atualizando o yt-dlp' });
+        onStep({ step: 'update', progress: null, label: L.t('tools.update') });
         await runYtDlp(ytdlp, ['-U'], { onLine: (l) => log('yt-dlp -U: ' + l) }).catch((e) => log('update: ' + e.message));
         try {
           const now = new Date();
@@ -83,10 +84,10 @@ function createTools({ binDir, jsRuntime = null, log = () => {} }) {
       if (needsFfmpeg && !fs.existsSync(path.join(ffmpegDir, 'ffmpeg.exe'))) {
         log('Baixando o ffmpeg');
         const zip = path.join(binDir, 'ffmpeg.zip');
-        const label = 'Baixando o ffmpeg (só na primeira vez, ~90 MB)';
+        const label = L.t('tools.ffmpeg');
         onStep({ step: 'ffmpeg', progress: 0, label });
         await fetchFile(FFMPEG_ZIP, zip, (p) => onStep({ step: 'ffmpeg', progress: p, label }));
-        onStep({ step: 'ffmpeg', progress: null, label: 'Preparando o ffmpeg' });
+        onStep({ step: 'ffmpeg', progress: null, label: L.t('tools.ffmpegPrep') });
         const tmp = ffmpegDir + '.tmp';
         fs.rmSync(tmp, { recursive: true, force: true });
         const files = await extractBin(zip, tmp);

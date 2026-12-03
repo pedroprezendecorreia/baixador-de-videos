@@ -218,3 +218,10 @@ code { font-family: Consolas, "Cascadia Mono", ui-monospace, monospace; font-siz
   .mcpgrid { grid-template-columns: minmax(0, 1fr); }
 }
 #dlSub.bad { color: var(--bad); }
+
+/* language and updates */
+.langsel { height: 32px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; }
+.langsel:hover { border-color: var(--field); color: var(--ink); }
+.acct.new { color: var(--ink); border-color: var(--accent); }
+.acct.new .dot { background: var(--accent-text); }
+.notes { max-height: 260px; overflow: auto; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--field-bg); font: 12px/1.6 Consolas, "Cascadia Mono", ui-monospace, monospace; white-space: pre-wrap; color: var(--muted); }

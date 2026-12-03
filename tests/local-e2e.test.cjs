@@ -3,6 +3,7 @@
 // Needs: BAIXADOR_TEST_YTDLP=<path to yt-dlp> and BAIXADOR_TEST_SITE=<http base serving
 // clip1.mp4, clip2.mp4, clip3.mp4 and lista.html with the three as <video> tags>; ffmpeg on PATH.
 const test = require('node:test');
+require('../src/main/i18n.cjs').setLang('pt'); // these checks compare the Portuguese texts
 const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');

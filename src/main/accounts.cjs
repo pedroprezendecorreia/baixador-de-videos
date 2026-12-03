@@ -7,11 +7,12 @@ const os = require('node:os');
 const path = require('node:path');
 const { BrowserWindow, session, dialog, app } = require('electron');
 const B = require('./browser-login.cjs');
+const L = require('./i18n.cjs');
 const { createInstagram, findUsernameJs, SAVED_LINKS_JS } = require('./instagram.cjs');
 
 const SITES = {
-  instagram: { partition: 'persist:instagram', login: 'https://www.instagram.com/accounts/login/', domain: 'instagram.com', loggedCookie: 'sessionid', title: 'Conectar Instagram', label: 'Instagram', domains: ['instagram.com'] },
-  youtube: { partition: 'persist:youtube', login: 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F', domain: 'youtube.com', loggedCookie: 'SAPISID', title: 'Conectar YouTube', label: 'YouTube', domains: ['youtube.com', 'google.com'] },
+  instagram: { partition: 'persist:instagram', login: 'https://www.instagram.com/accounts/login/', domain: 'instagram.com', loggedCookie: 'sessionid', label: 'Instagram', domains: ['instagram.com'] },
+  youtube: { partition: 'persist:youtube', login: 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F', domain: 'youtube.com', loggedCookie: 'SAPISID', label: 'YouTube', domains: ['youtube.com', 'google.com'] },
 };
 // The browser inside the program, presented as the plain Chrome it is: the Chrome version must
 // match what the page can see in its client hints, or Meta and Google treat the login as suspect.
@@ -80,7 +81,7 @@ function createAccounts({ parent = () => null, log = () => {}, onChange = () => 
     // Anything but data is logged, so the reason for a refusal can be seen.
     if (status !== 200 || !d || d.status === 'fail')
       log(`instagram ${status} ${short(url)}${finalUrl && short(finalUrl) !== short(url) ? ` -> ${short(finalUrl)}` : ''}: ${String(text).replace(/\s+/g, ' ').slice(0, 300)}`);
-    if (status === 429) throw new Error('O Instagram pediu uma pausa. Tente de novo em alguns minutos.');
+    if (status === 429) throw new Error(L.t('err.igPause'));
     // An address Instagram retired answers with its "page not found".
     if (status === 404) return { status: 'fail', message: 'not_found', gone: true };
     if (status === 401 || status === 403) return { status: 'fail', message: (d && d.message) || 'login_required', require_login: (d && d.require_login) !== false };
@@ -121,12 +122,12 @@ function createAccounts({ parent = () => null, log = () => {}, onChange = () => 
   /** The links on the user's "Salvos" page, read in the login's browser (without a window). */
   async function igSavedPage(username) {
     const page = igPageSession();
-    if (!page) throw new Error('Conecte o Instagram pelo Chrome ou Edge para ler as coleções.');
+    if (!page) throw new Error(L.t('err.igBrowser'));
     const at = await page.goto(`https://www.instagram.com/${encodeURIComponent(username)}/saved/`);
-    if (/\/accounts\/login|\/challenge\//.test(at)) throw Object.assign(new Error('O Instagram pediu para entrar de novo. Clique em Conectar Instagram.'), { code: 'login' });
+    if (/\/accounts\/login|\/challenge\//.test(at)) throw Object.assign(new Error(L.t('err.igLogin')), { code: 'login' });
     const r = await page.evaluate(SAVED_LINKS_JS, 90000);
     log(`instagram salvos: ${String(r.url).replace(/^https:\/\/www\.instagram\.com/, '')} · ${r.links.length} links · "${r.title}"`);
-    if (/\/accounts\/login/.test(r.url)) throw Object.assign(new Error('O Instagram pediu para entrar de novo. Clique em Conectar Instagram.'), { code: 'login' });
+    if (/\/accounts\/login/.test(r.url)) throw Object.assign(new Error(L.t('err.igLogin')), { code: 'login' });
     return r.links;
   }
 
@@ -175,12 +176,12 @@ function createAccounts({ parent = () => null, log = () => {}, onChange = () => 
     if (browser) {
       const r = await dialog.showMessageBox(parent() || undefined, {
         type: 'info',
-        buttons: [`Abrir o ${browser.name}`, 'Cancelar', 'Usar a janela do programa'],
+        buttons: [L.t('login.open', { browser: browser.name }), L.t('login.cancel'), L.t('login.window')],
         defaultId: 0,
         cancelId: 1,
-        title: cfg.title,
-        message: `Entre no ${cfg.label} pelo ${browser.name}`,
-        detail: `Vai abrir uma janela do ${browser.name} separada da sua (sem seus favoritos nem outras contas), só para você entrar no ${cfg.label}. Assim que entrar, ela fecha sozinha e o programa passa a ver ${site === 'instagram' ? 'as suas coleções' : 'as suas playlists privadas'}.`,
+        title: L.t('login.title.' + site),
+        message: L.t('login.message', { site: cfg.label, browser: browser.name }),
+        detail: L.t('login.detail', { browser: browser.name, site: cfg.label, what: L.t(site === 'instagram' ? 'login.whatIg' : 'login.whatYt') }),
       });
       if (r.response === 1) return status()[site];
       if (r.response === 0) return loginInBrowser(site, browser);
@@ -221,7 +222,7 @@ function createAccounts({ parent = () => null, log = () => {}, onChange = () => 
       } else log(`login ${site} pelo ${browser.name}: fechado sem entrar`);
     } catch (err) {
       log(`login ${site} pelo navegador: ${err.message}`);
-      await dialog.showMessageBox(parent() || undefined, { type: 'warning', title: cfg.title, message: `Não deu para abrir o ${browser.name}`, detail: err.message + '\n\nVou abrir a janela de login do próprio programa.' });
+      await dialog.showMessageBox(parent() || undefined, { type: 'warning', title: L.t('login.title.' + site), message: L.t('login.cantOpen', { browser: browser.name }), detail: err.message + '\n\n' + L.t('login.fallback') });
       return loginInWindow(site);
     }
     await refresh(site).catch(() => {});
@@ -239,7 +240,7 @@ function createAccounts({ parent = () => null, log = () => {}, onChange = () => 
         minHeight: 600,
         parent: parent() || undefined,
         modal: false,
-        title: `${cfg.title} · Baixador de Vídeos`,
+        title: `${L.t('login.title.' + site)} · ${L.t('app.name')}`,
         backgroundColor: '#FFFFFF',
         autoHideMenuBar: true,
         webPreferences: { session: ses(site), contextIsolation: true, nodeIntegration: false },

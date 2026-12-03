@@ -1,4 +1,5 @@
 'use strict';
+const L = require('./i18n.cjs');
 // Reads the lists of posts saved on the user's Instagram account. The account is used ONLY to
 // read these lists; every video is then downloaded by its public link, without the account.
 // Instagram has no official API for saved posts, so this uses the same internal web API the
@@ -33,7 +34,7 @@ function parseCollectionLink(url) {
   const p = u.pathname.split('/').filter(Boolean);
   const i = p.indexOf('saved');
   if (i < 1) return null;
-  if (p[i + 1] === 'all-posts' || p.length === i + 1) return { id: ALL, name: 'Todos os salvos', user: p[i - 1] };
+  if (p[i + 1] === 'all-posts' || p.length === i + 1) return { id: ALL, name: L.t('allSaved'), user: p[i - 1] };
   if (p[i + 2] && /^\d+$/.test(p[i + 2])) return { id: p[i + 2], name: decodeURIComponent(p[i + 1]), user: p[i - 1] };
   return null;
 }
@@ -120,7 +121,7 @@ function postItem(media) {
     item.kind = 'video';
     if (!video || priv) {
       item.status = 'skipped';
-      item.note = !video ? 'Post sem vídeo' : 'Perfil privado: não dá para baixar sem a conta';
+      item.note = !video ? L.t('err.noVideo') : L.t('note.private');
     }
   }
   return item;
@@ -217,7 +218,7 @@ function createInstagram({ getJson, getCsrf = async () => '', getUserId = async 
     if (data && data.status === 'fail') {
       const msg = data.message || 'falhou';
       if (data.gone) throw Object.assign(new Error('Instagram: endereço desativado'), { code: 'gone' });
-      if (/login_required|checkpoint|challenge/i.test(msg) || data.require_login) throw Object.assign(new Error('O Instagram pediu para entrar de novo. Clique em Conectar Instagram.'), { code: 'login' });
+      if (/login_required|checkpoint|challenge/i.test(msg) || data.require_login) throw Object.assign(new Error(L.t('err.igLogin')), { code: 'login' });
       throw new Error('Instagram: ' + msg);
     }
     return data;
@@ -254,12 +255,12 @@ function createInstagram({ getJson, getCsrf = async () => '', getUserId = async 
     } catch (err) {
       if (err.code !== 'gone' || !readSavedPage) throw err;
       const user = (await me()) || {};
-      if (!user.username) throw new Error('Não deu para saber o seu nome de usuário no Instagram para abrir a página de salvos.');
+      if (!user.username) throw new Error(L.t('err.igNoUser'));
       out = collectionsFromLinks(await readSavedPage(user.username));
       log(`instagram: ${out.length} coleções lidas da página de salvos`);
     }
     out.sort((a, b) => (a.id === ALL ? -1 : b.id === ALL ? 1 : 0));
-    if (!out.some((c) => c.id === ALL)) out.unshift({ id: ALL, name: 'Todos os salvos', count: null, cover: null });
+    if (!out.some((c) => c.id === ALL)) out.unshift({ id: ALL, name: L.t('allSaved'), count: null, cover: null });
     return out;
   }
 
@@ -271,7 +272,7 @@ function createInstagram({ getJson, getCsrf = async () => '', getUserId = async 
       const d = await get(`/api/v1/collections/list/?collection_types=${types}&include_public_only=0&get_cover_media_lists=true${maxId ? '&max_id=' + encodeURIComponent(maxId) : ''}`);
       for (const c of d.items || []) {
         const all = c.collection_type === ALL || c.collection_id === ALL;
-        out.push({ id: all ? ALL : String(c.collection_id), name: all ? 'Todos os salvos' : c.collection_name, count: typeof c.collection_media_count === 'number' ? c.collection_media_count : null, cover: coverOf(c) });
+        out.push({ id: all ? ALL : String(c.collection_id), name: all ? L.t('allSaved') : c.collection_name, count: typeof c.collection_media_count === 'number' ? c.collection_media_count : null, cover: coverOf(c) });
       }
       if (!d.more_available || !d.next_max_id) break;
       maxId = d.next_max_id;

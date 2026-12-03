@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://i.ytimg.com https://*.cdninstagram.com https://*.fbcdn.net data:; style-src 'self'; script-src 'self'">
-<title>Baixador de Vídeos</title>
+<title>Video Downloader</title>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -12,20 +12,24 @@
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>
   </div>
   <div class="brand">
-    <span class="name">Baixador de Vídeos</span>
-    <span class="sub" id="topSub">YouTube e Instagram</span>
+    <span class="name" data-i18n="app.name"></span>
+    <span class="sub" id="topSub"></span>
   </div>
   <div class="grow"></div>
   <nav class="accts" aria-label="Contas e IA">
-    <button class="acct" id="acctIg" type="button" title="Conectar o Instagram só para ler as suas coleções salvas">
-      <span class="dot" aria-hidden="true"></span><span class="lbl">Conectar Instagram</span>
+    <button class="acct" id="acctIg" type="button" data-i18n-title="acct.igTip">
+      <span class="dot" aria-hidden="true"></span><span class="lbl"></span>
     </button>
-    <button class="acct" id="acctYt" type="button" title="Opcional: só para ler playlists privadas">
-      <span class="dot" aria-hidden="true"></span><span class="lbl">YouTube · opcional</span>
+    <button class="acct" id="acctYt" type="button" data-i18n-title="acct.ytTip">
+      <span class="dot" aria-hidden="true"></span><span class="lbl"></span>
     </button>
-    <button class="acct" id="acctAi" type="button" title="Usar com o Claude ou o Codex">
-      <span class="dot" aria-hidden="true"></span><span class="lbl">Usar com IA</span>
+    <button class="acct" id="acctAi" type="button" data-i18n-title="acct.aiTip">
+      <span class="dot" aria-hidden="true"></span><span class="lbl"></span>
     </button>
+    <button class="acct" id="acctVer" type="button" data-i18n-title="upd.check">
+      <span class="dot" aria-hidden="true"></span><span class="lbl"></span>
+    </button>
+    <select id="lang" class="langsel" data-i18n-aria="lang.label"></select>
   </nav>
 </header>
 
@@ -33,43 +37,43 @@
 <main id="screenForm" class="screen">
   <section class="card">
     <div class="row between">
-      <label for="links" class="step">1. Cole os links</label>
+      <label for="links" class="step" data-i18n="form.links"></label>
       <button class="btn small" id="openCollections" type="button">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
-        Minhas coleções do Instagram
+        <span data-i18n="form.collections"></span>
       </button>
     </div>
-    <textarea id="links" rows="4" spellcheck="false" placeholder="https://www.youtube.com/@canal/videos&#10;https://www.youtube.com/playlist?list=...&#10;https://www.instagram.com/reel/...&#10;ou use Minhas coleções do Instagram"></textarea>
+    <textarea id="links" rows="4" spellcheck="false" data-i18n-ph="form.placeholder"></textarea>
     <div class="chips" id="chips" aria-live="polite"></div>
-    <span class="hint">Um link por linha. Vale canal, aba /videos ou /shorts, playlist, vídeo, post ou reel do Instagram e coleções salvas.</span>
+    <span class="hint" data-i18n="form.linksHint"></span>
   </section>
   <div class="grid2">
     <section class="card">
-      <span class="step">2. Escolha a pasta</span>
+      <span class="step" data-i18n="form.folder"></span>
       <div class="row">
         <div class="path" id="folder" title=""></div>
-        <button class="btn" id="pickFolder" type="button">Escolher…</button>
+        <button class="btn" id="pickFolder" type="button" data-i18n="form.pick"></button>
       </div>
-      <label class="check"><input type="checkbox" id="subfolders"> Uma subpasta para cada canal, playlist ou coleção</label>
+      <label class="check"><input type="checkbox" id="subfolders"> <span data-i18n="form.subfolders"></span></label>
     </section>
     <section class="card">
-      <label for="format" class="step">3. Formato</label>
+      <label for="format" class="step" data-i18n="form.format"></label>
       <select id="format">
-        <option value="best">Vídeo MP4, melhor qualidade</option>
-        <option value="1080">Vídeo MP4, até 1080p</option>
-        <option value="720">Vídeo MP4, até 720p</option>
-        <option value="mp3">Só o áudio (MP3)</option>
+        <option value="best" data-i18n="fmt.best"></option>
+        <option value="1080" data-i18n="fmt.1080"></option>
+        <option value="720" data-i18n="fmt.720"></option>
+        <option value="mp3" data-i18n="fmt.mp3"></option>
       </select>
-      <label class="check"><input type="checkbox" id="skipExisting"> Pular o que já baixei antes (histórico)</label>
-      <button class="link left" id="openHistory" type="button">Ver ou limpar o histórico</button>
+      <label class="check"><input type="checkbox" id="skipExisting"> <span data-i18n="form.skip"></span></label>
+      <button class="link left" id="openHistory" type="button" data-i18n="form.history"></button>
     </section>
   </div>
   <div class="spacer"></div>
   <div class="footer">
-    <span class="hint" id="formHint">Pedidos do Claude ou do Codex também aparecem aqui, com o mesmo progresso.</span>
+    <span class="hint" id="formHint" data-i18n="form.aiHint"></span>
     <button class="btn primary big" id="startBtn" type="button">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>
-      Baixar tudo
+      <span data-i18n="form.start"></span>
     </button>
   </div>
 </main>
@@ -79,16 +83,16 @@
   <section class="card head">
     <div class="row between">
       <div class="col">
-        <span class="title" id="listTitle">Procurando os vídeos…</span>
+        <span class="title" id="listTitle" data-i18n="list.searching"></span>
         <span class="muted" id="listSub"></span>
       </div>
-      <button class="btn" id="cancelList" type="button">Cancelar</button>
+      <button class="btn" id="cancelList" type="button" data-i18n="list.cancel"></button>
     </div>
     <div class="bar" id="listBar"><div class="fill indeterminate"></div></div>
   </section>
   <section class="card list" id="listRows"></section>
   <div class="spacer"></div>
-  <span class="hint">Primeira vez neste computador: as ferramentas de download (yt-dlp e ffmpeg) são baixadas e guardadas antes de começar.</span>
+  <span class="hint" data-i18n="list.firstTime"></span>
 </main>
 
 <!-- 3. Baixando -->
@@ -97,12 +101,12 @@
     <div class="row between">
       <div class="col">
         <span class="src" id="dlSrc" hidden></span>
-        <span class="title" id="dlTitle">Baixando…</span>
+        <span class="title" id="dlTitle" data-i18n="dl.downloading"></span>
         <span class="muted" id="dlSub"></span>
       </div>
       <button class="btn danger" id="stopBtn" type="button">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
-        Parar
+        <span data-i18n="dl.stop"></span>
       </button>
     </div>
     <div class="row">
@@ -121,8 +125,8 @@
   <section class="card items">
     <div class="items-scroll" id="items"></div>
     <div class="items-foot">
-      <button class="link" id="toggleLog" type="button" aria-expanded="false">Mostrar detalhes técnicos</button>
-      <span class="hint">Pode minimizar a janela: o download continua.</span>
+      <button class="link" id="toggleLog" type="button" aria-expanded="false" data-i18n="dl.details"></button>
+      <span class="hint" data-i18n="dl.minimize"></span>
     </div>
   </section>
 </main>
@@ -137,28 +141,28 @@
     </div>
     <button class="btn primary big" id="openFolder" type="button">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-      Abrir pasta
+      <span data-i18n="done.openFolder"></span>
     </button>
   </section>
   <div class="groups" id="groups"></div>
   <section class="card errors" id="errors" hidden></section>
   <div class="spacer"></div>
   <div class="footer end">
-    <button class="link" id="toggleLog2" type="button">Mostrar detalhes técnicos</button>
+    <button class="link" id="toggleLog2" type="button" data-i18n="dl.details"></button>
     <div class="grow"></div>
-    <button class="btn big danger" id="scratchBtn" type="button" title="Manda os arquivos desta lista para a Lixeira, esquece o histórico dela e baixa tudo de novo">Começar do zero</button>
-    <button class="btn big" id="retryBtn" type="button">Tentar de novo o que falhou</button>
-    <button class="btn big" id="againBtn" type="button">Baixar outros links</button>
+    <button class="btn big danger" id="scratchBtn" type="button" data-i18n-title="done.scratchTip" data-i18n="done.scratch"></button>
+    <button class="btn big" id="retryBtn" type="button"></button>
+    <button class="btn big" id="againBtn" type="button"></button>
   </div>
 </main>
 
 <!-- detalhes técnicos -->
 <div class="logpane" id="logPane" hidden>
   <div class="row between">
-    <span class="step">Detalhes técnicos</span>
+    <span class="step" data-i18n="log.title"></span>
     <div class="row">
-      <button class="btn" id="openLog" type="button">Abrir arquivo de log</button>
-      <button class="btn" id="closeLog" type="button">Fechar</button>
+      <button class="btn" id="openLog" type="button" data-i18n="log.open"></button>
+      <button class="btn" id="closeLog" type="button" data-i18n="log.close"></button>
     </div>
   </div>
   <pre id="log"></pre>
@@ -168,15 +172,15 @@
 <div class="modal" id="mCollections" hidden role="dialog" aria-modal="true" aria-labelledby="mColTitle">
   <div class="sheet">
     <div class="col">
-      <span class="title" id="mColTitle">Minhas coleções do Instagram</span>
-      <span class="muted" id="mColSub">Carregando…</span>
+      <span class="title" id="mColTitle" data-i18n="col.title"></span>
+      <span class="muted" id="mColSub" data-i18n="col.loading"></span>
     </div>
     <div class="cgrid" id="colGrid"></div>
     <div class="footer">
-      <span class="hint">Só vídeos e reels, baixados sem a sua conta. O que já está no histórico é pulado.</span>
+      <span class="hint" data-i18n="col.hint"></span>
       <div class="row">
-        <button class="btn" data-close type="button">Cancelar</button>
-        <button class="btn primary" id="addCollections" type="button" disabled>Adicionar</button>
+        <button class="btn" data-close type="button" data-i18n="list.cancel"></button>
+        <button class="btn primary" id="addCollections" type="button" disabled data-i18n="col.add"></button>
       </div>
     </div>
   </div>
@@ -187,16 +191,16 @@
   <div class="sheet">
     <div class="row between">
       <div class="col">
-        <span class="title" id="mHisTitle">Histórico de downloads</span>
+        <span class="title" id="mHisTitle" data-i18n="his.title"></span>
         <span class="muted" id="hisSub"></span>
       </div>
-      <button class="btn" data-close type="button">Fechar</button>
+      <button class="btn" data-close type="button" data-i18n="his.close"></button>
     </div>
-    <input id="hisSearch" class="field" type="search" placeholder="Buscar por título, link ou canal" spellcheck="false">
+    <input id="hisSearch" class="field" type="search" data-i18n-ph="his.search" spellcheck="false">
     <div class="hlist" id="hisList"></div>
     <div class="footer">
-      <span class="hint">Um vídeo que sai do histórico volta a ser baixado na próxima vez.</span>
-      <button class="btn danger" id="hisClear" type="button">Limpar tudo</button>
+      <span class="hint" data-i18n="his.hint"></span>
+      <button class="btn danger" id="hisClear" type="button" data-i18n="his.clear"></button>
     </div>
   </div>
 </div>
@@ -206,28 +210,28 @@
   <div class="sheet wide">
     <div class="row between">
       <div class="col">
-        <span class="title" id="mMcpTitle">Usar com IA (MCP)</span>
-        <span class="muted">O Claude e o Codex podem listar e baixar vídeos por aqui enquanto o programa estiver aberto.</span>
+        <span class="title" id="mMcpTitle" data-i18n="ai.title"></span>
+        <span class="muted" data-i18n="ai.sub"></span>
       </div>
-      <button class="btn" data-close type="button">Fechar</button>
+      <button class="btn" data-close type="button" data-i18n="his.close"></button>
     </div>
     <div class="mcpgrid">
       <div class="col gap">
         <div class="box">
-          <label class="check big"><input type="checkbox" id="mcpOn"> <span id="mcpOnLbl">Ligado</span></label>
+          <label class="check big"><input type="checkbox" id="mcpOn"> <span id="mcpOnLbl"></span></label>
           <code id="mcpUrl"></code>
-          <span class="hint" id="mcpNote">Só este computador acessa.</span>
+          <span class="hint" id="mcpNote" data-i18n="ai.local"></span>
         </div>
         <div class="box">
-          <span class="step">Ferramentas</span>
+          <span class="step" data-i18n="ai.tools"></span>
           <div class="tools">
-            <div><code>listar_videos(link)</code><span>o que tem num canal, playlist, coleção ou post</span></div>
-            <div><code>baixar(links, formato?, pasta?)</code><span>coloca na fila e mostra aqui</span></div>
-            <div><code>status()</code><span>progresso, prontos, erros, fila</span></div>
-            <div><code>parar()</code><span>para o download atual</span></div>
-            <div><code>instagram_colecoes()</code><span>suas coleções salvas</span></div>
-            <div><code>instagram_baixar_colecao(nome)</code><span>baixa os vídeos de uma coleção</span></div>
-            <div><code>historico(busca?)</code><span>o que já foi baixado</span></div>
+            <div><code>listar_videos(link)</code><span data-i18n="ai.t.list"></span></div>
+            <div><code>baixar(links, formato?, pasta?)</code><span data-i18n="ai.t.download"></span></div>
+            <div><code>status()</code><span data-i18n="ai.t.status"></span></div>
+            <div><code>parar()</code><span data-i18n="ai.t.stop"></span></div>
+            <div><code>instagram_colecoes()</code><span data-i18n="ai.t.cols"></span></div>
+            <div><code>instagram_baixar_colecao(nome)</code><span data-i18n="ai.t.col"></span></div>
+            <div><code>historico(busca?)</code><span data-i18n="ai.t.history"></span></div>
           </div>
         </div>
       </div>
@@ -241,15 +245,35 @@
           <span class="hint" id="cfgHint"></span>
           <pre class="cfg" id="cfgText"></pre>
           <div class="row between">
-            <span class="hint">Com <code>--mcp</code> o próprio programa faz a ponte e se abre sozinho se estiver fechado.</span>
-            <button class="btn" id="cfgCopy" type="button">Copiar</button>
+            <span class="hint" data-i18n="ai.bridge"></span>
+            <button class="btn" id="cfgCopy" type="button" data-i18n="ai.copy"></button>
           </div>
         </div>
         <div class="box">
-          <span class="step">Últimos pedidos da IA</span>
+          <span class="step" data-i18n="ai.calls"></span>
           <div class="calls" id="mcpCalls"></div>
         </div>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- updates -->
+<div class="modal" id="mUpdate" hidden role="dialog" aria-modal="true" aria-labelledby="mUpdTitle">
+  <div class="sheet">
+    <div class="row between">
+      <div class="col">
+        <span class="title" id="mUpdTitle"></span>
+        <span class="muted" id="updStatus"></span>
+      </div>
+      <button class="btn" data-close type="button" data-i18n="his.close"></button>
+    </div>
+    <pre class="notes" id="updNotes" hidden></pre>
+    <div class="footer">
+      <div class="bar grow" id="updBar" hidden><div class="fill"></div></div>
+      <div class="grow"></div>
+      <button class="btn" id="updCheck" type="button" data-i18n="upd.check"></button>
+      <button class="btn primary" id="updNow" type="button" data-i18n="upd.now" hidden></button>
     </div>
   </div>
 </div>

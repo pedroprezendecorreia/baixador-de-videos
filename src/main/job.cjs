@@ -1,4 +1,5 @@
 'use strict';
+const L = require('./i18n.cjs');
 // One download run: get the tools ready, list the videos behind every link, then download them
 // group by group. Keeps a state object that the window draws; free of Electron so tests can drive it.
 const fs = require('node:fs');
@@ -12,7 +13,7 @@ const { historyKey } = require('./history.cjs');
 const PARALLEL = 4;
 
 const LOG_LINES = 500;
-const BOT = /verificação de robô/;
+const isBot = (note) => note === L.t('err.bot');
 
 function emptyState() {
   return {
@@ -202,7 +203,7 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
         groups.push(...res.groups);
       } else {
         row.status = 'error';
-        row.error = res.friendly || (res.errors.length ? Y.friendlyError(res.errors[res.errors.length - 1]) : 'Nenhum vídeo encontrado nesse link');
+        row.error = res.friendly || (res.errors.length ? Y.friendlyError(res.errors[res.errors.length - 1]) : L.t('err.noVideos'));
       }
       emitNow();
     }
@@ -222,12 +223,12 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
       return { groups: [{ link: row.link, title: 'Instagram', platform: 'instagram', single: true, items: [{ id: code, platform: 'instagram', title: `${c.label.replace('Instagram · ', '')} ${code}`, url: row.link, duration: null, thumb: null, status: 'pending', note: '' }] }], errors: [] };
     }
     if (c.kind === 'ig-profile') {
-      const e = new Error('Perfil inteiro do Instagram ainda não é suportado. Use as coleções salvas ou links de posts.');
+      const e = new Error(L.t('err.igProfile'));
       e.friendly = true;
       throw e;
     }
     if (c.kind === 'ig-collection') {
-      const e = new Error('Conecte o Instagram (botão no topo) para ler as suas coleções salvas.');
+      const e = new Error(L.t('err.igConnect'));
       e.friendly = true;
       throw e;
     }
@@ -274,12 +275,12 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
     for (const g of groups) {
       if (history) for (const it of g.items) if (it.status === 'pending' && history.has(hkey(it))) {
         it.status = 'exists';
-        it.note = 'Já baixado antes';
+        it.note = L.t('item.before');
       }
       const have = Y.existingIds(g.folder, opts.format === 'mp3');
       for (const it of g.items) if (it.status === 'pending' && have.has(it.id)) {
         it.status = 'exists';
-        it.note = 'Já estava na pasta';
+        it.note = L.t('note.inFolder');
       }
       skipPassed(g);
     }
@@ -300,7 +301,7 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
       const it = g.items[i];
       if (it.status === 'pending' && it.oldSkip) {
         it.status = 'skipped';
-        it.note = 'Já tinha passado (versão anterior)';
+        it.note = L.t('note.oldSkip');
       }
     }
   }
@@ -314,7 +315,7 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
       // Only the sound: posts with pictures only have nothing to give.
       for (const it of todo) if (it.files && it.files.length && !it.files.some((f) => f.kind === 'video')) {
         it.status = 'skipped';
-        it.note = 'Post sem vídeo';
+        it.note = L.t('err.noVideo');
       }
       todo = todo.filter((it) => it.status === 'pending');
     } else {
@@ -408,10 +409,10 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
         if (!it || it.status === 'done' || it.status === 'error' || it.status === 'skipped') return;
         it.error = ev.message;
         it.note = Y.friendlyError(ev.message);
-        it.status = it.note === 'Post sem vídeo' ? 'skipped' : 'error';
+        it.status = it.note === L.t('err.noVideo') ? 'skipped' : 'error';
         // YouTube asks "are you a robot?": every next video would fail the same way, and
         // insisting makes it worse. Stop here; the run waits a while and goes on (see download()).
-        if (BOT.test(it.note) && !botHit) {
+        if (isBot(it.note) && !botHit) {
           botHit = true;
           it.status = 'pending';
           it.note = '';
@@ -443,7 +444,7 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
       fs.rmSync(batch, { force: true });
     }
     for (const it of todo) {
-      if (botHit && it.status === 'error' && BOT.test(it.note || '')) {
+      if (botHit && it.status === 'error' && isBot(it.note)) {
         it.status = 'pending';
         it.note = '';
       }
@@ -453,7 +454,7 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
           it.progress = 0;
         } else {
           it.status = 'error';
-          it.note = 'Não foi baixado (veja os detalhes técnicos)';
+          it.note = L.t('note.notDownloaded');
         }
       }
     }
@@ -550,7 +551,7 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
             addLog(`${it.id}: ${err.message}`);
             it.status = 'error';
             it.error = err.message;
-            it.note = err.status === 403 || err.status === 410 ? 'O endereço das imagens expirou; baixe a coleção de novo' : 'Falhou: ' + err.message;
+            it.note = err.status === 403 || err.status === 410 ? L.t('note.expired') : L.t('note.failedMsg', { msg: err.message });
           }
         } finally {
           active.delete(it);
@@ -581,13 +582,13 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
       // Instagram (without the account) asks for a pause, or YouTube asks "are you a robot?":
       // wait, longer each time, then go on from where it stopped.
       for (let attempt = 1; attempt <= 3 && !stopping; attempt++) {
-        const limited = g.items.filter((it) => it.status === 'error' && /limitou/.test(it.note || ''));
+        const limited = g.items.filter((it) => it.status === 'error' && it.note === L.t('err.igLimited'));
         const bot = res && res.bot;
         if (!limited.length && !bot) break;
         const ms = (bot ? retryWaitMs * 5 : retryWaitMs) * attempt;
         const until = Date.now() + ms;
         addLog(bot ? `Esperando ${Math.round(ms / 60000)} min antes de continuar (tentativa ${attempt} de 3)` : `O Instagram limitou os pedidos; tentando ${limited.length} de novo em ${Math.round(ms / 1000)} s (tentativa ${attempt} de 3)`);
-        const label = bot ? 'O YouTube pediu verificação de robô. Continuando sozinho em' : 'O Instagram pediu uma pausa. Tentando de novo em';
+        const label = bot ? L.t('msg.botWait') : L.t('msg.igWait');
         const show = () => {
           const left = Math.max(0, Math.round((until - Date.now()) / 1000));
           state.message = `${label} ${left >= 60 ? Math.ceil(left / 60) + ' min' : left + ' s'}…`;
@@ -616,7 +617,7 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
         res = await downloadGroup(g, gi);
         if (attempt === 3 && res && res.bot) {
           // Still blocked: leave the rest for later instead of insisting.
-          endMessage = 'O YouTube continua pedindo verificação de robô. Espere algumas horas e clique em "Continuar de onde parou".';
+          endMessage = L.t('err.botAgain');
           stopping = true;
         }
       }
@@ -625,7 +626,7 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
 
   let endMessage = '';
   async function guard(fn) {
-    if (running) throw new Error('Já existe um download em andamento.');
+    if (running) throw new Error(L.t('err.busy'));
     running = true;
     stopping = false;
     endMessage = '';
@@ -647,8 +648,8 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
   /** opts: { links: string, folder, format, skipExisting, subfolders } */
   function start(o) {
     const links = Y.splitLinks(Array.isArray(o.links) ? o.links.join('\n') : o.links);
-    if (!links.length) throw new Error('Nenhum link do YouTube ou do Instagram reconhecido.');
-    if (!o.folder) throw new Error('Escolha a pasta onde salvar.');
+    if (!links.length) throw new Error(L.t('err.noLinks'));
+    if (!o.folder) throw new Error(L.t('form.needFolder'));
     opts = { format: 'best', skipExisting: true, subfolders: true, ...o };
     state = emptyState();
     state.folder = opts.folder;
@@ -659,7 +660,7 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
       if (stopping) return;
       const groups = await list(links);
       if (stopping) return;
-      if (!groups.length) throw new Error(state.listing.map((r) => r.error).filter(Boolean)[0] || 'Nenhum vídeo encontrado.');
+      if (!groups.length) throw new Error(state.listing.map((r) => r.error).filter(Boolean)[0] || L.t('err.noVideosShort'));
       // Only for the automated checks: keep the first few videos of each list.
       if (opts.limit > 0) for (const g of groups) g.items = g.items.slice(0, opts.limit);
       placeGroups(groups);
@@ -669,7 +670,7 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
       const est = state.estimate;
       if (confirmSpace && est && est.free != null && est.remaining > est.free) {
         addLog(`Espaço: ~${Math.round(est.remaining / 1e6)} MB a baixar, ${Math.round(est.free / 1e6)} MB livres`);
-        state.message = 'Pode faltar espaço no disco. Esperando a sua confirmação…';
+        state.message = L.t('msg.space');
         emitNow();
         const go = await confirmSpace(est);
         state.message = '';
@@ -715,7 +716,7 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
    * downloaded again from the start. Resolves with how many files and entries were dropped.
    */
   async function forget(trash) {
-    if (running) throw new Error('Pare o download antes.');
+    if (running) throw new Error(L.t('err.stopFirst'));
     const keys = [];
     const paths = new Set();
     for (const g of state.groups) {
@@ -763,7 +764,7 @@ function createJob({ tools, history = null, resolvers = [], cookiesFor = async (
   async function probe(link) {
     toolsInfo = toolsInfo || (await tools.ensure(() => {}));
     const res = await listOne({ link }, () => {});
-    if (!res.groups.length) throw new Error(res.friendly || (res.errors.length ? Y.friendlyError(res.errors[res.errors.length - 1]) : 'Nenhum vídeo encontrado nesse link'));
+    if (!res.groups.length) throw new Error(res.friendly || (res.errors.length ? Y.friendlyError(res.errors[res.errors.length - 1]) : L.t('err.noVideos')));
     return res.groups;
   }
 

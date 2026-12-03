@@ -3,6 +3,7 @@
 // photos in a folder of their own, posts passed by older versions left out, the disk estimate and
 // "Começar do zero". The file server is a local one; no yt-dlp is needed.
 const test = require('node:test');
+require('../src/main/i18n.cjs').setLang('pt'); // these checks compare the Portuguese texts
 const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');

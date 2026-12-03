@@ -29,6 +29,8 @@ function runApp() {
   const { createInstagram, collectionLink, ALL } = require('./instagram.cjs');
   const { startMcpServer, DEFAULT_PORT } = require('./mcp.cjs');
   const Y = require('./ytdlp.cjs');
+  const L = require('./i18n.cjs');
+  const { createUpdater } = require('./updater.cjs');
 
   if (!app.requestSingleInstanceLock()) {
     app.quit();
@@ -62,9 +64,10 @@ function runApp() {
   // ---- settings ------------------------------------------------------------------------------
   const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
   function loadSettings() {
-    const defaults = { folder: path.join(app.getPath('videos'), 'Baixados'), format: 'best', skipExisting: true, subfolders: true, links: '', mcpEnabled: true, mcpPort: DEFAULT_PORT };
+    const defaults = { lang: 'en', folder: path.join(app.getPath('videos'), 'Baixados'), format: 'best', skipExisting: true, subfolders: true, links: '', mcpEnabled: true, mcpPort: DEFAULT_PORT };
     try {
-      return { ...defaults, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) };
+      // ponytail: installs from before the language choice keep Portuguese; new ones start in English.
+      return { ...defaults, lang: 'pt', ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) };
     } catch {
       return defaults;
     }
@@ -108,7 +111,7 @@ function runApp() {
       at: Date.now(),
     };
     const links = Y.splitLinks(Array.isArray(r.links) ? r.links.join('\n') : r.links);
-    if (!links.length) throw new Error('Nenhum link do YouTube ou do Instagram reconhecido.');
+    if (!links.length) throw new Error(L.t('err.noLinks'));
     queue.push(r);
     pump();
     sendInfo();
@@ -152,12 +155,29 @@ function runApp() {
     };
   }
 
+  // ---- updates: the newest release on GitHub ------------------------------------------------
+  const updateDir = () => path.join(app.getPath('temp'), 'baixador-de-videos-update');
+  let updater = null;
+  function updates() {
+    if (!updater) {
+      updater = createUpdater({
+        repo: 'pedroprezendecorreia/baixador-de-videos',
+        // Tests can pretend to be an older version to exercise a real update check.
+        currentVersion: process.env.BAIXADOR_FAKE_VERSION || app.getVersion(),
+        tmpDir: updateDir(),
+        log,
+      });
+    }
+    return updater;
+  }
+
   // ---- what the window shows besides the job: accounts, AI connection, queue ----------------
   function info() {
     const exe = process.execPath;
     const args = app.isPackaged ? ['--mcp'] : [app.getAppPath(), '--mcp'];
     const q = (s) => (/\s/.test(s) ? `"${s}"` : s);
     return {
+      version: app.getVersion(),
       accounts: accounts ? accounts.status() : {},
       queue: queueInfo(),
       historyCount: history ? history.count() : 0,
@@ -188,7 +208,7 @@ function runApp() {
 
   async function igNeedLogin() {
     const st = accounts.status().instagram;
-    if (!st.connected) throw new Error('O Instagram não está conectado. Peça ao usuário para clicar em "Conectar Instagram" na janela do Baixador de Vídeos.');
+    if (!st.connected) throw new Error(L.t('err.igNotConnected'));
   }
 
   // The Instagram user name, for the collection links (read from the site once, then kept).
@@ -244,10 +264,10 @@ function runApp() {
       const user = await igUser();
       const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
       const n = norm(name);
-      if (['todos', 'todos os salvos', 'all', ALL.toLowerCase()].includes(n)) return collectionLink(user, { id: ALL });
+      if (['todos', 'todos os salvos', 'all', 'all saved', 'todos los guardados', ALL.toLowerCase()].includes(n)) return collectionLink(user, { id: ALL });
       const list = await accounts.instagram.collections();
       const c = list.find((x) => x.id === name) || list.find((x) => norm(x.name) === n) || list.find((x) => norm(x.name).includes(n));
-      if (!c) throw new Error(`Não achei a coleção "${name}". Coleções: ${list.map((x) => x.name).join(', ')}`);
+      if (!c) throw new Error(L.t('err.noCollection', { name, list: list.map((x) => x.name).join(', ') }));
       return collectionLink(user, c);
     },
     history: (query, limit) => history.list({ query, limit }).map((e) => ({ titulo: e.title, link: e.url, arquivo: e.file || undefined, grupo: e.group || undefined, quando: e.at })),
@@ -282,7 +302,7 @@ function runApp() {
         mcp.running = true;
         mcp.url = mcp.server.url;
       } catch (err) {
-        mcp.error = err.code === 'EADDRINUSE' ? `A porta ${mcp.port} já está em uso por outro programa.` : err.message;
+        mcp.error = err.code === 'EADDRINUSE' ? L.t('ai.portBusy', { port: mcp.port }) : err.message;
         log('mcp: ' + err.message);
       }
     }
@@ -296,7 +316,7 @@ function runApp() {
       height: 760,
       minWidth: 800,
       minHeight: 620,
-      title: 'Baixador de Vídeos',
+      title: L.t('app.name'),
       backgroundColor: '#0F1115',
       icon: path.join(__dirname, '..', '..', 'build', 'icon.png'),
       show: !!(SELFTEST && SELFTEST.show),
@@ -322,12 +342,12 @@ function runApp() {
       if (SELFTEST || !job || !job.isRunning()) return;
       const answer = dialog.showMessageBoxSync(win, {
         type: 'question',
-        buttons: ['Continuar baixando', 'Parar e sair'],
+        buttons: [L.t('quit.continue'), L.t('quit.stop')],
         defaultId: 0,
         cancelId: 0,
-        title: 'Baixador de Vídeos',
-        message: 'Ainda tem vídeos sendo baixados.',
-        detail: 'Se sair agora, o download para. Os vídeos já prontos ficam na pasta e no histórico, e na próxima vez eles são pulados.',
+        title: L.t('app.name'),
+        message: L.t('quit.message'),
+        detail: L.t('quit.detail'),
       });
       if (answer === 0) e.preventDefault();
       else {
@@ -396,17 +416,17 @@ function runApp() {
       extraArgs: extra,
       confirmSpace: async (est) => {
         if (SELFTEST && SELFTEST.confirmSpace != null) return !!SELFTEST.confirmSpace;
-        const gb = (n) => (n / 1024 ** 3).toFixed(1).replace('.', ',') + ' GB';
+        const gb = (n) => (n / 1024 ** 3).toLocaleString(L.LANGS.find((x) => x.code === L.getLang()).locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' GB';
         if (win && win.isMinimized()) win.restore();
         if (win) win.show();
         const r = await dialog.showMessageBox(win, {
           type: 'warning',
-          buttons: ['Continuar mesmo assim', 'Cancelar'],
+          buttons: [L.t('space.continue'), L.t('space.cancel')],
           defaultId: 1,
           cancelId: 1,
-          title: 'Pode faltar espaço no disco',
-          message: 'Pode faltar espaço no disco',
-          detail: `Esta lista deve ocupar cerca de ${gb(est.remaining)}, e a pasta escolhida tem ${gb(est.free)} livres.\n\nÉ uma estimativa: o tamanho real pode ser um pouco diferente. Se continuar e o disco encher, o download para e o que já foi baixado fica salvo.`,
+          title: L.t('space.title'),
+          message: L.t('space.title'),
+          detail: L.t('space.detail', { need: gb(est.remaining), free: gb(est.free) }),
         });
         return r.response === 0;
       },
@@ -416,7 +436,7 @@ function runApp() {
     ipcMain.handle('settings:set', (_e, s) => saveSettings(s));
     ipcMain.handle('links:split', (_e, text) => Y.splitLinks(text));
     ipcMain.handle('folder:pick', async (_e, current) => {
-      const r = await dialog.showOpenDialog(win, { title: 'Escolha a pasta onde salvar os vídeos', defaultPath: current || undefined, properties: ['openDirectory', 'createDirectory'] });
+      const r = await dialog.showOpenDialog(win, { title: L.t('pick.title'), defaultPath: current || undefined, properties: ['openDirectory', 'createDirectory'] });
       return r.canceled ? null : r.filePaths[0];
     });
     ipcMain.handle('folder:open', async (_e, p) => {
@@ -457,12 +477,12 @@ function runApp() {
       const names = s.groups.map((g) => g.title).join(', ');
       const r = await dialog.showMessageBox(win, {
         type: 'warning',
-        buttons: ['Mandar para a Lixeira e recomeçar', 'Cancelar'],
+        buttons: [L.t('scratch.ok'), L.t('scratch.cancel')],
         defaultId: 1,
         cancelId: 1,
-        title: 'Começar do zero',
-        message: `Começar do zero: ${names}?`,
-        detail: `Os arquivos já baixados desta lista (${n} itens) vão para a Lixeira do Windows, de onde dá para recuperar, e o histórico esquece deles. Depois o download recomeça do início.`,
+        title: L.t('scratch.title'),
+        message: L.t('scratch.message', { names }),
+        detail: L.t('scratch.detail', { n }),
       });
       if (r.response !== 0) return { ok: false };
       const out = await job.forget((p) => shell.trashItem(p));
@@ -472,6 +492,25 @@ function runApp() {
       return { ok: true, ...out };
     });
     ipcMain.handle('app:version', () => app.getVersion());
+    ipcMain.handle('i18n:get', () => ({ lang: L.getLang(), langs: L.LANGS, dict: L.dict() }));
+    ipcMain.handle('lang:set', (_e, code) => {
+      saveSettings({ lang: L.setLang(code) });
+      if (win) win.setTitle(L.t('app.name'));
+      return true;
+    });
+
+    // Updates from GitHub releases, like Music Tag Player.
+    ipcMain.handle('update:check', () => updates().check());
+    ipcMain.handle('update:download', () => updates().download((f) => win && !win.isDestroyed() && win.webContents.send('update-progress', f)));
+    ipcMain.handle('update:install', (_e, file) => {
+      if (!app.isPackaged || process.platform !== 'win32') throw new Error(L.t('upd.onlyInstalled'));
+      if (path.dirname(path.resolve(file)) !== path.resolve(updateDir())) throw new Error('Not allowed');
+      if (job.isRunning()) job.stop();
+      updates().install(file);
+      // Give the installer a moment to start before this app closes so it can replace it.
+      setTimeout(() => app.exit(0), 800);
+      return true;
+    });
     ipcMain.handle('app:info', () => info());
 
     ipcMain.handle('account:login', (_e, site) => accounts.login(site));
@@ -479,12 +518,12 @@ function runApp() {
       const label = site === 'instagram' ? 'Instagram' : 'YouTube';
       const r = await dialog.showMessageBox(win, {
         type: 'question',
-        buttons: ['Manter conectado', 'Desconectar'],
+        buttons: [L.t('logout.keep'), L.t('logout.do')],
         defaultId: 0,
         cancelId: 0,
-        title: 'Baixador de Vídeos',
-        message: `Desconectar o ${label}?`,
-        detail: site === 'instagram' ? 'O programa deixa de ver as suas coleções salvas. Links de posts e reels continuam funcionando.' : 'Playlists privadas deixam de ser lidas. Links públicos continuam funcionando.',
+        title: L.t('app.name'),
+        message: L.t('logout.message', { site: label }),
+        detail: L.t(site === 'instagram' ? 'logout.ig' : 'logout.yt'),
       });
       if (r.response === 1) await accounts.logout(site);
       return accounts.status();
@@ -509,12 +548,12 @@ function runApp() {
     ipcMain.handle('history:clear', async () => {
       const r = await dialog.showMessageBox(win, {
         type: 'warning',
-        buttons: ['Cancelar', 'Limpar histórico'],
+        buttons: [L.t('hisclear.cancel'), L.t('hisclear.ok')],
         defaultId: 0,
         cancelId: 0,
-        title: 'Baixador de Vídeos',
-        message: 'Limpar todo o histórico?',
-        detail: 'Os arquivos baixados não são apagados. Só que, da próxima vez, vídeos que não estão mais na pasta serão baixados de novo.',
+        title: L.t('app.name'),
+        message: L.t('hisclear.message'),
+        detail: L.t('hisclear.detail'),
       });
       if (r.response !== 1) return false;
       history.clear();
@@ -586,9 +625,10 @@ function runApp() {
   app.whenReady().then(async () => {
     app.setAppUserModelId('io.github.pedroprezendecorreia.youtubebaixador');
     nativeTheme.themeSource = 'dark'; // dark title bar and dialogs on Windows
+    const st = loadSettings();
+    L.setLang(st.lang);
     wire();
     createWindow();
-    const st = loadSettings();
     mcp.port = Number(process.env.BAIXADOR_MCP_PORT || st.mcpPort || DEFAULT_PORT);
     if (!SELFTEST || SELFTEST.mcp) await setMcp(st.mcpEnabled !== false);
     else mcp.enabled = false;

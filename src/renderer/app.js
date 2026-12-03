@@ -4,20 +4,36 @@ const $ = (id) => document.getElementById(id);
 const api = window.baixador;
 
 const ICONS = {
-  done: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#3FB97A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Concluído"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
-  busy: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#7AA7FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Baixando"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>',
-  spin: '<svg class="ico spin" viewBox="0 0 24 24" fill="none" stroke="#7AA7FF" stroke-width="2.4" stroke-linecap="round" role="img" aria-label="Em andamento"><path d="M12 3a9 9 0 1 1-9 9"/></svg>',
-  error: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#F2675B" stroke-width="2.4" stroke-linecap="round" role="img" aria-label="Erro"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5"/><path d="M12 16.2v.3"/></svg>',
-  wait: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#6B7280" stroke-width="2" stroke-linecap="round" role="img" aria-label="Na fila"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
-  skip: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#6B7280" stroke-width="2" stroke-linecap="round" role="img" aria-label="Pulado"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>',
+  done: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#3FB97A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  busy: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#7AA7FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>',
+  spin: '<svg class="ico spin" viewBox="0 0 24 24" fill="none" stroke="#7AA7FF" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 1-9 9"/></svg>',
+  error: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#F2675B" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5"/><path d="M12 16.2v.3"/></svg>',
+  wait: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#6B7280" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  skip: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#6B7280" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>',
   okBig: '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#3FB97A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   warnBig: '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#F0A33C" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4"/><path d="M12 17.2v.3"/></svg>',
   badBig: '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#F2675B" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5"/><path d="M12 16.2v.3"/></svg>',
   stopBig: '<svg width="28" height="28" viewBox="0 0 24 24" fill="#F0A33C" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
 };
 
+// Texts in the chosen language, from the main process (src/main/i18n.cjs).
+let T = {};
+let LOCALE = 'en-US';
+const t = (key, vars) => {
+  const s = T[key] != null ? T[key] : key;
+  return vars ? s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] != null ? String(vars[k]) : m)) : s;
+};
+const tn = (key, n, vars) => t(`${key}.${n === 1 ? 'one' : 'other'}`, { ...vars, n });
+function applyStatic() {
+  document.documentElement.lang = LOCALE;
+  for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+  for (const el of document.querySelectorAll('[data-i18n-title]')) el.title = t(el.dataset.i18nTitle);
+  for (const el of document.querySelectorAll('[data-i18n-ph]')) el.placeholder = t(el.dataset.i18nPh);
+  for (const el of document.querySelectorAll('[data-i18n-aria]')) el.setAttribute('aria-label', t(el.dataset.i18nAria));
+}
+
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const nf1 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+const nf1 = { format: (n) => n.toLocaleString(LOCALE, { maximumFractionDigits: 1, minimumFractionDigits: 1 }) };
 function bytes(n) {
   if (n == null || !isFinite(n)) return '';
   if (n < 1000 * 1024) return Math.max(1, Math.round(n / 1024)) + ' KB';
@@ -32,7 +48,6 @@ function duration(sec) {
   if (m < 60) return `${m} min`;
   return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
 }
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 let settings = {};
 let state = null;
@@ -46,13 +61,13 @@ async function refreshChips() {
   const links = await api.splitLinks(text);
   const chips = links.map((l) => `<span class="chip">${esc(l.label)}</span>`);
   const junk = text.split(/\n/).map((s) => s.trim()).filter(Boolean).length > 0 && !links.length;
-  $('chips').innerHTML = links.length ? `<span class="hint">Reconhecidos:</span>${chips.join('')}` : junk ? '<span class="chip bad">Nenhum link reconhecido</span>' : '';
+  $('chips').innerHTML = links.length ? `<span class="hint">${esc(t('form.recognised'))}</span>${chips.join('')}` : junk ? `<span class="chip bad">${esc(t('form.noneRecognised'))}</span>` : '';
   $('startBtn').disabled = !links.length || !settings.folder;
   return links;
 }
 
 function showFolder() {
-  $('folder').textContent = settings.folder || 'Nenhuma pasta escolhida';
+  $('folder').textContent = settings.folder || t('form.noFolder');
   $('folder').title = settings.folder || '';
 }
 
@@ -74,8 +89,8 @@ function collect() {
 
 async function start() {
   const links = await refreshChips();
-  if (!links.length) return toast('Cole pelo menos um link do YouTube ou do Instagram.');
-  if (!settings.folder) return toast('Escolha a pasta onde salvar.');
+  if (!links.length) return toast(t('form.needLink'));
+  if (!settings.folder) return toast(t('form.needFolder'));
   lastListKey = '';
   const r = await api.start({ ...collect(), limit: window.__test.limit || 0 });
   if (r && r.ok === false) toast(r.error);
@@ -99,7 +114,7 @@ function render(s) {
   const p = s.phase;
   if (p === 'idle') {
     show('screenForm');
-    $('topSub').textContent = 'YouTube e Instagram';
+    $('topSub').textContent = t('app.sub');
   } else if (p === 'preparing' || p === 'listing') {
     show('screenList');
     renderListing(s);
@@ -111,7 +126,7 @@ function render(s) {
     show('screenDone');
     renderDone(s);
   }
-  if (p !== 'idle') $('topSub').textContent = 'Salvando em ' + s.folder;
+  if (p !== 'idle') $('topSub').textContent = t('app.savingIn', { folder: s.folder });
   document.title = titleFor(s);
   if (logOpen) renderLog();
 }
@@ -120,37 +135,37 @@ function titleFor(s) {
   const c = s.counts;
   if (s.phase === 'downloading' && c.total) {
     const fin = c.done + c.error + c.skipped + c.exists;
-    return `${Math.floor(((fin + (s.current ? s.current.progress || 0 : 0)) / c.total) * 100)}% · Baixador de Vídeos`;
+    return `${Math.floor(((fin + (s.current ? s.current.progress || 0 : 0)) / c.total) * 100)}% · ${t('app.name')}`;
   }
-  if (s.phase === 'done') return 'Pronto · Baixador de Vídeos';
-  return 'Baixador de Vídeos';
+  if (s.phase === 'done') return `${t('app.ready')} · ${t('app.name')}`;
+  return t('app.name');
 }
 
 function renderListing(s) {
   const rows = [];
-  const t = s.tools || {};
+  const tl = s.tools || {};
   const toolsDone = s.phase === 'listing';
   if (s.phase === 'preparing') {
-    $('listTitle').textContent = 'Preparando o baixador…';
-    $('listSub').textContent = t.label || 'Conferindo as ferramentas de download';
+    $('listTitle').textContent = t('list.preparing');
+    $('listSub').textContent = tl.label || t('list.checkingTools');
   } else {
     const found = s.listing.reduce((n, r) => n + (r.found || 0), 0);
-    $('listTitle').textContent = 'Procurando os vídeos…';
-    $('listSub').textContent = `Lendo ${plural(s.listing.length, 'link', 'links')}. ${found ? plural(found, 'vídeo encontrado', 'vídeos encontrados') + ' até agora.' : 'Isso leva alguns segundos por canal.'}`;
+    $('listTitle').textContent = t('list.searching');
+    $('listSub').textContent = `${t('list.reading', { links: tn('n.link', s.listing.length) })} ${found ? t('list.foundSoFar', { videos: tn('n.videoFound', found) }) : t('list.takesSeconds')}`;
   }
   const bar = $('listBar').firstElementChild;
-  if (s.phase === 'preparing' && typeof t.progress === 'number' && t.progress < 1) {
+  if (s.phase === 'preparing' && typeof tl.progress === 'number' && tl.progress < 1) {
     bar.classList.remove('indeterminate');
-    bar.style.width = Math.round(t.progress * 100) + '%';
+    bar.style.width = Math.round(tl.progress * 100) + '%';
   } else {
     bar.classList.add('indeterminate');
     bar.style.width = '';
   }
-  rows.push(row(toolsDone ? 'done' : 'spin', toolsDone ? 'Ferramentas de download prontas' : t.label || 'Preparando as ferramentas', toolsDone ? (t.version ? 'yt-dlp ' + t.version : '') : typeof t.progress === 'number' && t.progress < 1 ? Math.round(t.progress * 100) + '%' : ''));
+  rows.push(row(toolsDone ? 'done' : 'spin', toolsDone ? t('list.toolsReady') : tl.label || t('list.toolsPreparing'), toolsDone ? (tl.version ? 'yt-dlp ' + tl.version : '') : typeof tl.progress === 'number' && tl.progress < 1 ? Math.round(tl.progress * 100) + '%' : ''));
   const links = s.listing.length ? s.listing : [];
   for (const r of links) {
     const icon = r.status === 'done' ? 'done' : r.status === 'busy' ? 'spin' : r.status === 'error' ? 'error' : 'wait';
-    const info = r.status === 'error' ? r.error : r.status === 'done' ? plural(r.found, 'vídeo', 'vídeos') : r.status === 'busy' ? (r.found ? `${r.found} encontrados até agora` : 'lendo…') : 'aguardando';
+    const info = r.status === 'error' ? r.error : r.status === 'done' ? tn('n.video', r.found) : r.status === 'busy' ? (r.found ? t('list.busyFound', { n: r.found }) : t('list.busy')) : t('list.waiting');
     rows.push(row(icon, r.label, info, r.status === 'error'));
   }
   $('listRows').innerHTML = rows.join('');
@@ -163,15 +178,15 @@ function row(icon, label, info, bad) {
 const pages = (it) => (it.kind === 'gallery' && it.files && it.files.length ? it.files.length : 0);
 function itemInfo(it) {
   const p = pages(it);
-  const pp = p ? plural(p, 'página', 'páginas') : '';
+  const pp = p ? tn('n.page', p) : '';
   switch (it.status) {
-    case 'done': return (it.size ? bytes(it.size) : 'pronto') + (p ? ' · ' + pp : '');
+    case 'done': return (it.size ? bytes(it.size) : t('item.ready')) + (p ? ' · ' + pp : '');
     case 'busy': return Math.floor((it.progress || 0) * 100) + '%';
-    case 'pending': return p ? `na fila · ${pp}` : 'na fila';
-    case 'error': return it.note || 'Falhou';
-    case 'skipped': return it.note || 'Pulado';
-    case 'exists': return it.note || 'Já baixado antes';
-    default: return 'na fila';
+    case 'pending': return p ? `${t('item.queued')} · ${pp}` : t('item.queued');
+    case 'error': return it.note || t('item.failed');
+    case 'skipped': return it.note || t('item.skipped');
+    case 'exists': return it.note || t('item.before');
+    default: return t('item.queued');
   }
 }
 const ITEM_ICON = { done: 'done', busy: 'busy', error: 'error', skipped: 'skip', exists: 'done', pending: 'wait' };
@@ -182,15 +197,15 @@ function renderDownload(s) {
   const cur = s.current;
   const frac = c.total ? (finished + (cur ? cur.progress || 0 : 0)) / c.total : 0;
   const pos = Math.min(c.total, finished + 1);
-  $('dlTitle').textContent = s.message && s.waitUntil ? 'Pausa pedida pelo site' : c.pending ? `Baixando ${pos} de ${c.total}` : 'Terminando…';
-  const bits = [plural(c.done, 'pronto', 'prontos')];
-  if (c.exists) bits.push(`${c.exists} já baixados antes`);
-  if (c.error) bits.push(plural(c.error, 'com erro', 'com erro'));
+  $('dlTitle').textContent = s.message && s.waitUntil ? t('dl.sitePause') : c.pending ? t('dl.progress', { pos, total: c.total }) : t('dl.finishing');
+  const bits = [tn('n.ready', c.done)];
+  if (c.exists) bits.push(t('dl.alreadyBefore', { n: c.exists }));
+  if (c.error) bits.push(t('dl.withError', { n: c.error }));
   if (cur && cur.speed) bits.push(bytes(cur.speed) + '/s');
   const eta = s.eta != null ? s.eta : cur && cur.eta != null && c.pending <= 1 ? cur.eta : null;
-  if (eta != null && eta > 0) bits.push('cerca de ' + duration(eta) + ' restantes');
+  if (eta != null && eta > 0) bits.push(t('dl.left', { time: duration(eta) }));
   const est = s.estimate;
-  if (est && est.remaining > 0) bits.push(`~${bytes(est.remaining)} ainda a ocupar no disco` + (est.free != null ? ` (${bytes(est.free)} livres)` : ''));
+  if (est && est.remaining > 0) bits.push(t('dl.disk', { size: bytes(est.remaining) }) + (est.free != null ? ' ' + t('dl.free', { size: bytes(est.free) }) : ''));
   // A pause asked by the site (Instagram, or YouTube's robot check) is shown instead.
   $('dlSub').textContent = s.message ? s.message : bits.join(' · ');
   $('dlSub').classList.toggle('bad', !!(est && est.free != null && est.remaining > est.free));
@@ -205,13 +220,13 @@ function renderDownload(s) {
     if (!cur.thumb) img.removeAttribute('src');
     $('curBar').style.width = ((cur.progress || 0) * 100).toFixed(1) + '%';
     let info;
-    if (cur.step === 'merge') info = state.format === 'mp3' ? 'Convertendo para MP3…' : 'Juntando vídeo e áudio…';
+    if (cur.step === 'merge') info = state.format === 'mp3' ? t('dl.toMp3') : t('dl.merging');
     else {
       info = `${Math.floor((cur.progress || 0) * 100)}%`;
-      if (cur.total) info += ` · ${bytes(cur.downloaded)} de ${bytes(cur.total)}`;
-      if (cur.pages > 1) info += ` · página ${cur.page} de ${cur.pages}`;
-      if (cur.parts > 1) info += cur.part >= 1 ? ' · baixando o áudio' : ' · baixando a imagem, depois o áudio';
-      if (cur.active > 1) info += ` · ${cur.active} ao mesmo tempo`;
+      if (cur.total) info += ' · ' + t('dl.of', { a: bytes(cur.downloaded), b: bytes(cur.total) });
+      if (cur.pages > 1) info += ' · ' + t('dl.page', { a: cur.page, b: cur.pages });
+      if (cur.parts > 1) info += ' · ' + (cur.part >= 1 ? t('dl.audio') : t('dl.videoThenAudio'));
+      if (cur.active > 1) info += ' · ' + t('dl.parallel', { n: cur.active });
     }
     $('curInfo').textContent = info;
   } else {
@@ -225,7 +240,7 @@ function renderDownload(s) {
     $('items').innerHTML = s.groups
       .map((g, gi) => {
         const d = g.items.filter((i) => i.status === 'done' || i.status === 'exists').length;
-        const head = s.groups.length > 1 || !g.single ? `<div class="ghead"><span class="t">${esc(g.title)}</span><span class="n">${d} de ${g.items.length}${s.estimate && s.groups.length === 1 ? ' · ~' + bytes(s.estimate.total) + ' no total' : ''}</span></div>` : '';
+        const head = s.groups.length > 1 || !g.single ? `<div class="ghead"><span class="t">${esc(g.title)}</span><span class="n">${t('dl.groupCount', { a: d, b: g.items.length })}${s.estimate && s.groups.length === 1 ? ' · ' + t('dl.groupTotal', { size: bytes(s.estimate.total) }) : ''}</span></div>` : '';
         return head + g.items.map((it, ii) => `<div class="irow ${it.status}" data-k="${gi}-${ii}">${ICONS[ITEM_ICON[it.status]]}<span class="t">${esc(it.title)}</span><span class="s">${esc(itemInfo(it))}</span></div>`).join('');
       })
       .join('');
@@ -251,32 +266,32 @@ function renderDone(s) {
   if (s.phase === 'error') {
     badge.className = 'badge bad';
     badge.innerHTML = ICONS.badBig;
-    $('sumTitle').textContent = 'Não deu para baixar';
-    $('sumSub').textContent = s.message || 'Algo deu errado. Veja os detalhes técnicos.';
+    $('sumTitle').textContent = t('done.failTitle');
+    $('sumSub').textContent = s.message || t('done.failSub');
   } else if (s.phase === 'stopped') {
     badge.className = 'badge warn';
     badge.innerHTML = ICONS.stopBig;
-    $('sumTitle').textContent = 'Download parado';
+    $('sumTitle').textContent = t('done.stopped');
     const left = s.estimate && s.estimate.remaining ? ` (~${bytes(s.estimate.remaining)})` : '';
-    $('sumSub').textContent = `${plural(c.done, 'item baixado', 'itens baixados')} · ${plural(c.pending, 'ficou', 'ficaram')} para depois${left}` + (s.message ? '. ' + s.message : '');
+    $('sumSub').textContent = t('done.stoppedSub', { done: tn('n.itemDone', c.done), left: tn('n.left', c.pending) }) + left + (s.message ? '. ' + s.message : '');
   } else {
     badge.className = c.error ? 'badge warn' : 'badge ok';
     badge.innerHTML = c.error ? ICONS.warnBig : ICONS.okBig;
     const n = c.done;
-    $('sumTitle').textContent = n ? `Pronto! ${plural(n, 'item baixado', 'itens baixados')}` : c.exists ? 'Nada novo para baixar' : 'Nada baixado';
+    $('sumTitle').textContent = n ? t('done.title', { items: tn('n.itemDone', n) }) : c.exists ? t('done.nothingNew') : t('done.nothing');
     const bits = [];
     if (s.bytes) bits.push(bytes(s.bytes));
-    if (c.exists) bits.push(`${c.exists} já ${c.exists === 1 ? 'tinha' : 'tinham'} sido ${c.exists === 1 ? 'baixado' : 'baixados'} antes`);
-    if (c.skipped) bits.push(`${c.skipped} ${c.skipped === 1 ? 'pulado' : 'pulados'} (já tinham passado, ao vivo ou privados)`);
-    if (c.error) bits.push(`${c.error} não ${c.error === 1 ? 'pôde' : 'puderam'} ser ${c.error === 1 ? 'baixado' : 'baixados'}`);
-    if (s.startedAt && s.finishedAt) bits.push('em ' + duration((s.finishedAt - s.startedAt) / 1000));
+    if (c.exists) bits.push(t('done.before', { n: c.exists }));
+    if (c.skipped) bits.push(t('done.skipped', { n: c.skipped }));
+    if (c.error) bits.push(t('done.errors', { n: c.error }));
+    if (s.startedAt && s.finishedAt) bits.push(t('done.in', { time: duration((s.finishedAt - s.startedAt) / 1000) }));
     $('sumSub').textContent = bits.join(' · ');
   }
 
   $('groups').innerHTML = s.groups
     .map((g, gi) => {
       const ok = g.items.filter((i) => i.status === 'done' || i.status === 'exists').length;
-      return `<div class="gcard"><span class="t" title="${esc(g.title)}">${esc(g.title)}</span><span class="n">${ok} de ${g.items.length}</span><div class="row"><span class="hint">${esc(g.folder === s.folder ? 'na pasta escolhida' : 'pasta ' + g.folder.split(/[\\/]/).pop())}</span><button class="link" data-open="${gi}" type="button">Abrir</button></div></div>`;
+      return `<div class="gcard"><span class="t" title="${esc(g.title)}">${esc(g.title)}</span><span class="n">${t('dl.groupCount', { a: ok, b: g.items.length })}</span><div class="row"><span class="hint">${esc(g.folder === s.folder ? t('done.inFolder') : t('done.folder', { name: g.folder.split(/[\\/]/).pop() }))}</span><button class="link" data-open="${gi}" type="button">${esc(t('done.open'))}</button></div></div>`;
     })
     .join('');
   const errs = [];
@@ -284,14 +299,14 @@ function renderDone(s) {
   const listErrs = (s.listing || []).filter((r) => r.status === 'error');
   $('errors').hidden = !errs.length && !listErrs.length;
   if (errs.length || listErrs.length) {
-    const head = errs.length ? `${plural(errs.length, 'vídeo não pôde ser baixado', 'vídeos não puderam ser baixados')}` : 'Alguns links não puderam ser lidos';
+    const head = errs.length ? tn('n.videoFail', errs.length) : t('done.errHead');
     $('errors').innerHTML = `<span class="h">${esc(head)}</span>` +
       listErrs.map((r) => `<div class="erow"><span class="t">${esc(r.label)}</span><span class="s">${esc(r.error)}</span></div>`).join('') +
       errs.map(({ it, g }) => `<div class="erow"><span class="t" title="${esc(it.error || '')}">${esc(it.title)} · ${esc(g.title)}</span><span class="s">${esc(it.note)}</span></div>`).join('');
   }
   $('retryBtn').hidden = !(c.error || (s.phase === 'stopped' && c.pending));
-  $('retryBtn').textContent = s.phase === 'stopped' ? 'Continuar de onde parou' : 'Tentar de novo o que falhou';
-  $('againBtn').textContent = s.phase === 'error' ? 'Voltar' : 'Baixar outros links';
+  $('retryBtn').textContent = s.phase === 'stopped' ? t('done.resume') : t('done.retry');
+  $('againBtn').textContent = s.phase === 'error' ? t('done.back') : t('done.again');
   $('scratchBtn').hidden = !s.groups.length;
 }
 
@@ -305,7 +320,7 @@ function toggleLog(open) {
   logOpen = open == null ? !logOpen : open;
   $('logPane').hidden = !logOpen;
   for (const b of [$('toggleLog'), $('toggleLog2')]) {
-    b.textContent = logOpen ? 'Esconder detalhes técnicos' : 'Mostrar detalhes técnicos';
+    b.textContent = logOpen ? t('dl.hideDetails') : t('dl.details');
     b.setAttribute('aria-expanded', String(logOpen));
   }
   if (logOpen) renderLog();
@@ -317,10 +332,10 @@ function renderInfo(i) {
   info = i;
   const ig = i.accounts.instagram || {};
   const yt = i.accounts.youtube || {};
-  setChip('acctIg', ig.connected, ig.connected ? `Instagram · ${ig.username ? '@' + ig.username : 'conectado'} · só para listar` : 'Conectar Instagram');
-  setChip('acctYt', yt.connected, yt.connected ? 'YouTube · conectado' : 'YouTube · opcional');
+  setChip('acctIg', ig.connected, ig.connected ? t('acct.igOn', { user: ig.username ? '@' + ig.username : t('acct.igOnNoUser') }) : t('acct.igConnect'));
+  setChip('acctYt', yt.connected, yt.connected ? t('acct.ytOn') : t('acct.ytOff'));
   const m = i.mcp;
-  setChip('acctAi', m.running, m.running ? 'Usar com IA · ligado' : m.enabled && m.error ? 'Usar com IA · erro' : 'Usar com IA · desligado', m.enabled && m.error);
+  setChip('acctAi', m.running, m.running ? t('acct.aiOn') : m.enabled && m.error ? t('acct.aiErr') : t('acct.aiOff'), m.enabled && m.error);
   $('openCollections').hidden = false;
   if (!$('mMcp').hidden) renderMcp();
   if (state) renderQueue(state);
@@ -331,16 +346,16 @@ function setChip(id, on, label, bad) {
   el.classList.toggle('bad', !!bad);
   el.querySelector('.lbl').textContent = label;
 }
-const SRC = { IA: 'Pedido do Claude ou do Codex', janela: '' };
+const SRC = { IA: 'dl.fromAi' };
 function renderQueue(s) {
   if (!info) return;
   const q = info.queue;
-  const src = q.active && q.active.source !== 'janela' ? SRC[q.active.source] || 'Pedido da IA' : '';
+  const src = q.active && q.active.source !== 'janela' ? t(SRC[q.active.source] || 'dl.fromAiShort') : '';
   $('dlSrc').hidden = !src;
   $('dlSrc').textContent = src;
   const waiting = q.waiting.length;
   const el = s.phase === 'downloading' ? $('dlSub') : null;
-  if (el && waiting) el.textContent += ` · ${plural(waiting, 'pedido', 'pedidos')} na fila`;
+  if (el && waiting) el.textContent += ' · ' + t('dl.queued', { requests: tn('n.request', waiting) });
 }
 
 function openModal(id) {
@@ -356,35 +371,35 @@ const picked = new Set();
 async function openCollections() {
   if (!info || !info.accounts.instagram.connected) {
     const st = await api.login('instagram');
-    if (!st || !st.connected) return toast('Entre no Instagram para ver as suas coleções.');
+    if (!st || !st.connected) return toast(t('col.needLogin'));
   }
   picked.clear();
   collections = [];
   openModal('mCollections');
-  $('mColSub').textContent = 'Carregando as suas coleções…';
+  $('mColSub').textContent = t('col.loadingYours');
   $('colGrid').innerHTML = `<div class="empty">${ICONS.spin}</div>`;
   updateAdd();
   const r = await api.igCollections();
   if (!r.ok) {
-    $('mColSub').textContent = 'Não deu para ler as coleções';
+    $('mColSub').textContent = t('col.failed');
     $('colGrid').innerHTML = `<div class="empty bad">${esc(r.error)}</div>`;
     return;
   }
   collections = r.items;
-  $('mColSub').textContent = `Conectado como ${r.user ? '@' + r.user : 'você'} · marque o que quer baixar`;
+  $('mColSub').textContent = t('col.as', { user: r.user ? '@' + r.user : t('col.you') });
   drawCollections();
 }
 function drawCollections() {
   const tick = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   $('colGrid').innerHTML = collections.length
-    ? collections.map((c, i) => `<button class="coll${picked.has(i) ? ' on' : ''}" data-i="${i}" type="button" aria-pressed="${picked.has(i)}"><div class="cover">${c.cover ? `<img src="${esc(c.cover)}" alt="" referrerpolicy="no-referrer">` : ''}</div><span class="tick">${picked.has(i) ? tick : ''}</span><span class="n">${esc(c.name)}</span><span class="c">${c.count != null ? plural(c.count, 'item', 'itens') : ''}</span></button>`).join('')
-    : '<div class="empty">Você ainda não tem posts salvos.</div>';
+    ? collections.map((c, i) => `<button class="coll${picked.has(i) ? ' on' : ''}" data-i="${i}" type="button" aria-pressed="${picked.has(i)}"><div class="cover">${c.cover ? `<img src="${esc(c.cover)}" alt="" referrerpolicy="no-referrer">` : ''}</div><span class="tick">${picked.has(i) ? tick : ''}</span><span class="n">${esc(c.name)}</span><span class="c">${c.count != null ? tn('n.item', c.count) : ''}</span></button>`).join('')
+    : `<div class="empty">${esc(t('col.empty'))}</div>`;
   updateAdd();
 }
 function updateAdd() {
   const n = picked.size;
   $('addCollections').disabled = !n;
-  $('addCollections').textContent = n ? `Adicionar ${plural(n, 'coleção', 'coleções')}` : 'Adicionar';
+  $('addCollections').textContent = n ? t('col.addN', { collections: tn('n.collection', n) }) : t('col.add');
 }
 function addCollections() {
   const links = [...picked].map((i) => collections[i].link);
@@ -401,11 +416,11 @@ function addCollections() {
 let hisTimer = null;
 async function drawHistory() {
   const r = await api.historyList($('hisSearch').value);
-  $('hisSub').textContent = r.total ? `${plural(r.total, 'vídeo baixado', 'vídeos baixados')} até hoje` : 'Nada baixado ainda';
-  const fmt = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  $('hisSub').textContent = r.total ? t('his.count', { videos: tn('n.videoDone', r.total) }) : t('his.none');
+  const fmt = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'short', timeStyle: 'short' });
   $('hisList').innerHTML = r.items.length
-    ? r.items.map((e) => `<div class="hrow"><div class="t"><b title="${esc(e.title)}">${esc(e.title || e.url)}</b><span title="${esc(e.url)}">${esc(e.group ? e.group + ' · ' : '')}${esc(e.url)}</span></div><span class="d">${esc(fmt.format(new Date(e.at)))}</span>${e.file ? `<button class="link" data-show="${esc(e.file)}" type="button">Mostrar</button>` : ''}<button class="link" data-del="${esc(e.key)}" type="button" title="Tirar do histórico (será baixado de novo na próxima vez)">Tirar</button></div>`).join('')
-    : `<div class="empty">${$('hisSearch').value ? 'Nada encontrado.' : 'O que você baixar aparece aqui.'}</div>`;
+    ? r.items.map((e) => `<div class="hrow"><div class="t"><b title="${esc(e.title)}">${esc(e.title || e.url)}</b><span title="${esc(e.url)}">${esc(e.group ? e.group + ' · ' : '')}${esc(e.url)}</span></div><span class="d">${esc(fmt.format(new Date(e.at)))}</span>${e.file ? `<button class="link" data-show="${esc(e.file)}" type="button">${esc(t('his.show'))}</button>` : ''}<button class="link" data-del="${esc(e.key)}" type="button" title="${esc(t('his.removeTip'))}">${esc(t('his.remove'))}</button></div>`).join('')
+    : `<div class="empty">${esc($('hisSearch').value ? t('his.notFound') : t('his.emptyHint'))}</div>`;
   $('hisClear').disabled = !r.total;
 }
 function openHistory() {
@@ -417,25 +432,20 @@ function openHistory() {
 
 // AI (MCP)
 let cfgTab = 'claudeCode';
-const CFG_HINT = {
-  claudeCode: 'Rode uma vez no terminal:',
-  claudeDesktop: 'Em Configurações > Desenvolvedor > Editar configuração, junte isto ao claude_desktop_config.json:',
-  codex: 'Junte isto ao arquivo ~/.codex/config.toml:',
-};
 function renderMcp() {
   const m = info.mcp;
   $('mcpOn').checked = m.enabled;
-  $('mcpOnLbl').textContent = m.running ? 'Ligado' : m.enabled ? 'Ligado, mas com erro' : 'Desligado';
+  $('mcpOnLbl').textContent = m.running ? t('ai.on') : m.enabled ? t('ai.onErr') : t('ai.off');
   $('mcpUrl').textContent = m.url;
-  $('mcpNote').textContent = m.error ? m.error : m.running ? 'Só este computador acessa. Liga sozinho toda vez que o programa abre.' : 'Desligado: a IA não consegue usar o programa.';
+  $('mcpNote').textContent = m.error ? m.error : m.running ? t('ai.localAuto') : t('ai.offNote');
   $('mcpNote').style.color = m.error ? 'var(--bad)' : '';
   for (const t of document.querySelectorAll('.tab')) t.classList.toggle('on', t.dataset.tab === cfgTab);
-  $('cfgHint').textContent = CFG_HINT[cfgTab];
+  $('cfgHint').textContent = t('ai.hint.' + cfgTab);
   $('cfgText').textContent = m.config[cfgTab];
-  const tf = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const tf = (at) => new Date(at).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
   $('mcpCalls').innerHTML = m.calls.length
     ? m.calls.map((c) => `<div class="call"><span class="tm">${esc(tf(c.at))}</span><code>${esc(c.name)}</code><span class="d" title="${esc(c.detail)}">${esc(c.detail)}</span></div>`).join('')
-    : '<span class="hint">Nenhum pedido ainda.</span>';
+    : `<span class="hint">${esc(t('ai.noCalls'))}</span>`;
 }
 function openMcp() {
   openModal('mMcp');
@@ -449,7 +459,56 @@ async function accountClick(site) {
 }
 
 // ---------------------------------------------------------------- wiring
+// Updates
+let upd = { checking: false, result: null, error: null, busy: '', file: null };
+function renderUpdate() {
+  const r = upd.result;
+  const ver = info && info.version ? info.version : '';
+  $('mUpdTitle').textContent = t('upd.version', { v: ver });
+  $('updStatus').textContent = upd.busy || (upd.checking ? t('upd.checking') : upd.error ? t('upd.failed', { msg: upd.error }) : r ? (r.available ? t('upd.available', { v: r.latest }) : t('upd.latest', { v: r.current })) : '');
+  $('updStatus').style.color = upd.error ? 'var(--bad)' : '';
+  $('updNotes').hidden = !(r && r.available && r.notes);
+  $('updNotes').textContent = r && r.available ? r.notes : '';
+  $('updNow').hidden = !(r && r.available);
+  $('updNow').disabled = !!upd.busy;
+  $('updCheck').disabled = upd.checking || !!upd.busy;
+  const el = $('acctVer');
+  el.classList.toggle('new', !!(r && r.available));
+  el.querySelector('.lbl').textContent = r && r.available ? t('upd.available', { v: r.latest }) : 'v' + ver;
+}
+async function checkUpdate(quiet) {
+  upd.checking = true;
+  upd.error = null;
+  renderUpdate();
+  try {
+    upd.result = await api.updateCheck();
+  } catch (err) {
+    if (!quiet) upd.error = String(err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+  }
+  upd.checking = false;
+  renderUpdate();
+}
+async function updateNow() {
+  try {
+    upd.busy = t('upd.downloading', { pct: 0 });
+    renderUpdate();
+    const file = await api.updateDownload();
+    upd.busy = t('upd.installing');
+    renderUpdate();
+    await api.updateInstall(file);
+  } catch (err) {
+    upd.busy = '';
+    upd.error = String(err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+    renderUpdate();
+  }
+}
+
 async function init() {
+  const i18n = await api.i18n();
+  T = i18n.dict;
+  LOCALE = (i18n.langs.find((l) => l.code === i18n.lang) || {}).locale || 'en-US';
+  $('lang').innerHTML = i18n.langs.map((l) => `<option value="${l.code}"${l.code === i18n.lang ? ' selected' : ''}>${esc(l.name)}</option>`).join('');
+  applyStatic();
   settings = await api.getSettings();
   $('links').value = settings.links || '';
   $('format').value = settings.format || 'best';
@@ -506,6 +565,22 @@ async function init() {
   $('acctAi').addEventListener('click', openMcp);
   $('openCollections').addEventListener('click', openCollections);
   $('openHistory').addEventListener('click', openHistory);
+  $('lang').addEventListener('change', async () => {
+    // The whole screen is drawn again in the new language; downloads keep going.
+    await api.setLang($('lang').value);
+    location.reload();
+  });
+  $('acctVer').addEventListener('click', () => {
+    openModal('mUpdate');
+    renderUpdate();
+    if (!upd.result && !upd.checking) checkUpdate(false);
+  });
+  $('updCheck').addEventListener('click', () => checkUpdate(false));
+  $('updNow').addEventListener('click', updateNow);
+  api.onUpdateProgress((f) => {
+    upd.busy = t('upd.downloading', { pct: Math.floor(f * 100) });
+    renderUpdate();
+  });
   $('colGrid').addEventListener('click', (e) => {
     const b = e.target.closest('[data-i]');
     if (!b) return;
@@ -541,8 +616,8 @@ async function init() {
   });
   $('cfgCopy').addEventListener('click', async () => {
     await api.copy(info.mcp.config[cfgTab]);
-    $('cfgCopy').textContent = 'Copiado!';
-    setTimeout(() => ($('cfgCopy').textContent = 'Copiar'), 1500);
+    $('cfgCopy').textContent = t('ai.copied');
+    setTimeout(() => ($('cfgCopy').textContent = t('ai.copy')), 1500);
   });
   for (const m of document.querySelectorAll('.modal')) {
     m.addEventListener('click', (e) => {
@@ -557,6 +632,9 @@ async function init() {
   api.onState(render);
   renderInfo(await api.info());
   render(await api.getState());
+  renderUpdate();
+  // Like Music Tag Player: one quiet check a few seconds after the program opens.
+  setTimeout(() => checkUpdate(true), 5000);
 }
 
 // Hooks for the automated self test.
@@ -574,6 +652,7 @@ window.__test = {
   openCollections: () => openCollections(),
   openHistory: () => openHistory(),
   openMcp: () => openMcp(),
+  openUpdate: () => $('acctVer').click(),
 };
 
 init();

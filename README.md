@@ -1,80 +1,90 @@
-# Baixador de Vídeos
+# Video Downloader (Baixador de Vídeos)
 
-Programa para Windows que baixa **todos os vídeos** de um canal, de uma aba do canal (`/videos`, `/shorts`, `/streams`), de uma playlist ou um vídeo só do YouTube, de posts e reels do Instagram e das suas **coleções salvas do Instagram**, e salva numa pasta escolhida. O Claude e o Codex também podem usar o programa (MCP).
+A Windows app that downloads **every video** from a YouTube channel, a channel tab (`/videos`, `/shorts`, `/streams`), a playlist or a single video, Instagram posts and reels, and your **saved Instagram collections**, into a folder you choose. Claude and Codex can use it too (MCP).
 
-## Como usar
+The app speaks **English** (default), **Portuguese** and **Spanish**. Pick the language at the top right; your choice is remembered.
 
-1. Instale com o `Baixador-de-Videos-Setup-<versão>.exe` (página **Releases** deste repositório).
-2. Cole os links, um por linha. Exemplos:
+## How to use
+
+1. Install it with `Baixador-de-Videos-Setup-<version>.exe` from this repository's **Releases** page.
+2. Paste the links, one per line. For example:
    - `https://www.youtube.com/@DesignFromHuman/shorts`
    - `https://www.youtube.com/@DesignFromHuman/videos`
    - `https://www.youtube.com/playlist?list=PLJRXIx8DeooZNpJwVcUCBqSAVlNE7MB-b`
-3. Escolha a pasta e o formato (MP4 na melhor qualidade, até 1080p, até 720p, ou só o áudio em MP3).
-4. Clique em **Baixar tudo**.
+3. Choose the folder and the format (MP4 in the best quality, up to 1080p, up to 720p, or audio only as MP3).
+4. Click **Download all**.
 
-O programa mostra o que está fazendo o tempo todo: quantos vídeos encontrou, qual está baixando, a porcentagem de cada um e do total, velocidade, tempo restante, e no fim um resumo com o que deu certo e o que falhou (com o motivo em português). A barra de tarefas do Windows também mostra o progresso.
+The app shows what it is doing the whole time: how many videos it found, which one is downloading, the percentage of each and of the whole list, speed, time left, and at the end a summary of what worked and what failed (with the reason in plain words). The Windows taskbar button shows the progress too.
 
-- Cada canal ou playlist vai para uma subpasta própria (pode desligar).
-- Vídeos que já estão na pasta são pulados, então dá para rodar de novo no mesmo canal para pegar só os novos.
-- **Parar** interrompe; depois **Continuar de onde parou** termina o resto.
-- Os arquivos ficam com o nome `Título do vídeo [id].mp4`.
+- Each channel or playlist goes to its own subfolder (you can turn this off).
+- Videos already in the folder are skipped, so you can run the same channel again to get only the new ones.
+- **Stop** interrupts; then **Continue where it stopped** finishes the rest.
+- Files are named `Video title [id].mp4`.
 
-## Instagram e YouTube conectados (opcional)
+## Updates
 
-Para entrar, o programa abre o Chrome ou o Edge do computador numa janela separada (perfil próprio, sem seus favoritos nem outras contas); quando você termina de entrar, ele copia a sessão para o programa e fecha o navegador. A senha não passa pelo programa. As contas e servem **só para listar**: as coleções salvas do Instagram e playlists privadas do YouTube. Os arquivos nunca são baixados com a conta: os posts das coleções vêm direto dos servidores de arquivos do Instagram (4 ao mesmo tempo), pelos endereços que a lista já traz, e os vídeos do YouTube pelo link público. Um post com um vídeo só vira um arquivo (com um `.txt` da legenda ao lado); fotos e carrosséis (várias páginas, de foto ou vídeo) viram uma pasta própria, `Título [código]`, com `01.jpg`, `02.mp4`… e `legenda.txt`.
+The version shows at the top right. Click it to **check for updates**. When a newer version is out, **Update now** downloads its installer from this repository's Releases, checks that it is byte-for-byte the file published here, installs it quietly and reopens the app. Your history, folder, language and connected accounts stay. The app also checks once by itself a few seconds after it opens.
 
-Posts de foto e de perfis privados que versões antes da 1.2 pularam não são buscados de novo: numa coleção, os que ficam entre vídeos já baixados contam como "já tinham passado". Os salvos depois e os que o download ainda não alcançou são baixados.
+## Connected Instagram and YouTube (optional)
 
-Antes de baixar, o programa estima o espaço que a lista vai ocupar (pela duração de cada vídeo e pelo número de fotos, ajustando pelo que já baixou) e pergunta se quer continuar quando passa do espaço livre. "Começar do zero" manda os arquivos da lista para a Lixeira, esquece o histórico dela e baixa tudo de novo.
+To sign in, the app opens the computer's Chrome or Edge in a separate window (its own profile, without your bookmarks or other accounts); when you finish signing in, it copies the session into the app and closes the browser. Your password never passes through the app. The accounts are used **only to list**: your saved Instagram collections and private YouTube playlists. Files are never downloaded with the account: collection posts come straight from Instagram's file servers (4 at a time), using the addresses the list already has, and YouTube videos come from their public link. A post with a single video becomes one file (with a `.txt` of the caption next to it); photos and carousels (several pages, photo or video) become a folder of their own, `Title [code]`, with `01.jpg`, `02.mp4`… and `legenda.txt`.
 
-## Histórico
+Before downloading, the app estimates how much space the list will take (from each video's length and the number of photos, adjusted by what it already downloaded) and asks whether to go on when that is more than the free space. **Start over** sends the list's files to the Recycle Bin, forgets its history and downloads everything again.
 
-Tudo o que foi baixado fica em `%APPDATA%\Baixador de Vídeos\historico.jsonl`. Com "Pular o que já baixei antes" ligado, nada do histórico é baixado de novo, mesmo que o arquivo tenha saído da pasta.
+## Privacy
 
-## Usar com IA (MCP)
+Everything personal stays on **your** computer, in `%APPDATA%\Baixador de Vídeos`: your sign-ins (Instagram, YouTube), your history, your settings and the log. None of it is part of the app, of the installer or of this repository, so nobody who downloads the app gets your accounts or data. The app talks only to YouTube, Instagram and GitHub (to download its tools and check for updates).
 
-Com o programa aberto há um servidor MCP em `http://127.0.0.1:47890/mcp` (só este computador acessa). Ferramentas: `listar_videos`, `baixar`, `status`, `parar`, `instagram_colecoes`, `instagram_baixar_colecao`, `historico`.
+## History
 
-A forma mais simples é usar o próprio programa como ponte, que o abre sozinho se estiver fechado:
+Everything downloaded is listed in `%APPDATA%\Baixador de Vídeos\historico.jsonl`. With "Skip what I downloaded before" on, nothing in the history is downloaded again, even if the file left the folder.
+
+## Use with AI (MCP)
+
+While the app is open there is an MCP server at `http://127.0.0.1:47890/mcp` (only this computer can reach it). Tools (their names are in Portuguese): `listar_videos` (list videos), `baixar` (download), `status`, `parar` (stop), `instagram_colecoes` (Instagram collections), `instagram_baixar_colecao` (download a collection), `historico` (history).
+
+The simplest way is to use the app itself as the bridge; it opens by itself if it is closed:
 
 ```bash
-claude mcp add --scope user baixador -- "<pasta onde o programa foi instalado>\BaixadorDeVideos.exe" --mcp
+claude mcp add --scope user baixador -- "<folder where the app is installed>\BaixadorDeVideos.exe" --mcp
 ```
 
-A janela **Usar com IA** mostra esse comando com o caminho certo, o JSON do Claude Desktop e o trecho do `config.toml` do Codex.
+The **Use with AI** window shows that command with the right path, the Claude Desktop JSON and the Codex `config.toml` snippet.
 
-## Como funciona
+## How it works
 
-Igual ao Music Tag Player: usa o [yt-dlp](https://github.com/yt-dlp/yt-dlp), baixado na primeira vez e atualizado a cada 3 dias, e o próprio programa serve de "JavaScript runtime" que o YouTube exige (`--js-runtimes node:<o .exe>` com `ELECTRON_RUN_AS_NODE`). Para juntar imagem e som em MP4 (e para o MP3) ele também baixa o ffmpeg na primeira vez (~90 MB). Tudo fica em `%APPDATA%\Baixador de Vídeos\bin`.
+Like Music Tag Player: it uses [yt-dlp](https://github.com/yt-dlp/yt-dlp), downloaded the first time and updated every 3 days, and the app itself is the JavaScript runtime YouTube now requires (`--js-runtimes node:<the .exe>` with `ELECTRON_RUN_AS_NODE`). To join picture and sound into MP4 (and for MP3) it also downloads ffmpeg the first time (~90 MB). Everything lives in `%APPDATA%\Baixador de Vídeos\bin`.
 
-| Pasta | O que tem |
+| File | What it has |
 | --- | --- |
-| `src/main/ytdlp.cjs` | Links, argumentos do yt-dlp e leitura do que ele imprime |
-| `src/main/tools.cjs` | Baixa e atualiza yt-dlp e ffmpeg |
-| `src/main/job.cjs` | Uma rodada: preparar, listar, baixar, parar, tentar de novo |
-| `src/main/history.cjs` | Histórico do que já foi baixado |
-| `src/main/instagram.cjs` | Lê as coleções salvas do Instagram (a lista de posts e os endereços dos arquivos) |
-| `src/main/direct.cjs` | Baixa arquivos direto do servidor de arquivos, vários ao mesmo tempo |
-| `src/main/accounts.cjs` | Login do Instagram e do YouTube em sessões do programa |
-| `src/main/mcp.cjs` | Servidor MCP local para Claude e Codex |
-| `src/mcp/bridge.cjs` | Ponte stdio usada por `BaixadorDeVideos.exe --mcp` |
-| `src/main/main.cjs` | Janela, fila de pedidos, contas, MCP, barra de tarefas, autoteste |
-| `src/renderer/` | A tela (HTML/CSS/JS, desenho no Claude Design) |
+| `src/main/i18n.cjs` | Every text in English, Portuguese and Spanish |
+| `src/main/updater.cjs` | Checks the latest GitHub release, downloads and verifies the installer |
+| `src/main/ytdlp.cjs` | Links, yt-dlp arguments and reading what it prints |
+| `src/main/tools.cjs` | Downloads and updates yt-dlp and ffmpeg |
+| `src/main/job.cjs` | One run: prepare, list, download, stop, retry |
+| `src/main/history.cjs` | History of what was downloaded |
+| `src/main/instagram.cjs` | Reads saved Instagram collections (the list of posts and the file addresses) |
+| `src/main/direct.cjs` | Downloads files straight from the file server, several at a time |
+| `src/main/accounts.cjs` | Instagram and YouTube sign-in in the app's own sessions |
+| `src/main/mcp.cjs` | Local MCP server for Claude and Codex |
+| `src/mcp/bridge.cjs` | stdio bridge used by `BaixadorDeVideos.exe --mcp` |
+| `src/main/main.cjs` | Window, request queue, accounts, MCP, updates, taskbar, self test |
+| `src/renderer/` | The screen (HTML/CSS/JS) |
 
-## Desenvolvimento
+## Development
 
 ```bash
 npm ci
-npm start            # abre o programa
-npm test             # testes
-npm run dist         # gera o instalador em release/
+npm start            # opens the app
+npm test             # tests
+npm run dist         # builds the installer into release/
 ```
 
-Teste com o yt-dlp de verdade sem precisar do YouTube (vídeos servidos localmente):
+Test with the real yt-dlp without needing YouTube (videos served locally):
 
 ```bash
 cd tests/fixtures && python -m http.server 8766 &
-BAIXADOR_TEST_YTDLP=/caminho/yt-dlp BAIXADOR_TEST_SITE=http://127.0.0.1:8766 npm test
+BAIXADOR_TEST_YTDLP=/path/to/yt-dlp BAIXADOR_TEST_SITE=http://127.0.0.1:8766 npm test
 ```
 
-A cada push o GitHub Actions gera o instalador numa máquina Windows, instala, e roda o programa instalado de verdade (`scripts/selftest.cjs`): vídeos locais, MP3 e 2 vídeos de cada link do YouTube acima, com capturas de tela de cada etapa. Quando a versão do `package.json` muda, o push na `main` publica o instalador em Releases. O teste com o YouTube de verdade costuma ser barrado na máquina do GitHub ("confirme que não é um robô", por ser IP de datacenter); por isso ele não bloqueia a publicação.
+On every push, GitHub Actions builds the installer on a Windows machine, installs it, and runs the installed app for real (`scripts/selftest.cjs`): local videos, MP3, and 2 videos from each YouTube link above, with screenshots of each step. When the version in `package.json` changes, a push to `main` publishes the installer to Releases, which is where **Check for updates** finds it. The real-YouTube test is often blocked on GitHub's machine ("confirm you're not a bot", because of the datacenter IP), so it does not block publishing.

@@ -1,8 +1,8 @@
 {
   "name": "youtube-baixador",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "private": true,
-  "description": "Baixa vídeos do YouTube e do Instagram para uma pasta do computador, com MCP para Claude e Codex.",
+  "description": "Downloads YouTube and Instagram videos to a folder on your computer, in English, Portuguese or Spanish, with MCP for Claude and Codex.",
   "author": "Pedro P. Rezende",
   "license": "UNLICENSED",
   "main": "src/main/main.cjs",
@@ -53,9 +53,10 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Baixador de Vídeos",
       "installerLanguages": [
-        "pt_BR"
+        "en_US",
+        "pt_BR",
+        "es_ES"
       ],
-      "language": "1046",
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false
     },
@@ -63,8 +64,8 @@
       {
         "provider": "github",
         "owner": "pedroprezendecorreia",
-        "repo": "youtube-baixador",
-        "private": true,
+        "repo": "baixador-de-videos",
+        "private": false,
         "releaseType": "release"
       }
     ],
@@ -74,6 +75,6 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/pedroprezendecorreia/youtube-baixador.git"
+    "url": "https://github.com/pedroprezendecorreia/baixador-de-videos.git"
   }
 }

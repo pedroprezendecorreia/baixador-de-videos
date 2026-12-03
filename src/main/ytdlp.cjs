@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('./i18n.cjs');
 // Everything that talks to yt-dlp: which arguments to pass, and how to read what it prints.
 // Kept free of Electron so the tests can run it with plain Node.
 const fs = require('node:fs');
@@ -17,7 +18,7 @@ function assetName(platform = process.platform, arch = process.arch) {
 // ---------------------------------------------------------------------------------------------
 // Links
 
-const TAB_NAMES = { videos: 'Vídeos', shorts: 'Shorts', streams: 'Lives', live: 'Lives', playlists: 'Playlists', podcasts: 'Podcasts', releases: 'Lançamentos', featured: 'Canal inteiro' };
+const TAB_NAMES = () => ({ videos: t('tab.videos'), shorts: 'Shorts', streams: t('tab.streams'), live: t('tab.streams'), playlists: 'Playlists', podcasts: 'Podcasts', releases: t('tab.releases'), featured: t('tab.featured') });
 
 /** What a pasted line is, and a short label for the chip under the text box. Null if it isn't a link. */
 function classifyLink(text) {
@@ -40,29 +41,29 @@ function classifyRaw(text) {
   const isYouTube = host === 'youtube.com' || host === 'youtu.be' || host === 'youtube-nocookie.com';
   const url = u.toString();
   if (/(^|\.)instagram\.com$/.test(u.hostname)) return classifyInstagram(u);
-  if (!isYouTube) return { url, kind: 'other', platform: 'web', label: 'Link (' + u.hostname + ')' };
-  if (host === 'youtu.be') return { url, kind: 'video', label: 'Vídeo' };
+  if (!isYouTube) return { url, kind: 'other', platform: 'web', label: t('link.web', { host: u.hostname }) };
+  if (host === 'youtu.be') return { url, kind: 'video', label: t('link.video') };
   const parts = u.pathname.split('/').filter(Boolean);
   const list = u.searchParams.get('list');
   if (u.searchParams.get('v') || parts[0] === 'shorts' || parts[0] === 'live' || parts[0] === 'embed') {
-    return { url, kind: 'video', label: 'Vídeo' };
+    return { url, kind: 'video', label: t('link.video') };
   }
-  if (parts[0] === 'playlist' && list) return { url, kind: 'playlist', label: 'Playlist' };
+  if (parts[0] === 'playlist' && list) return { url, kind: 'playlist', label: t('link.playlist') };
   let owner = null;
   let rest = parts;
   if (parts[0] && parts[0].startsWith('@')) {
     owner = decodeURIComponent(parts[0]);
     rest = parts.slice(1);
   } else if (['channel', 'c', 'user'].includes(parts[0]) && parts[1]) {
-    owner = parts[0] === 'channel' ? 'Canal' : parts[1];
+    owner = parts[0] === 'channel' ? t('link.channel') : parts[1];
     rest = parts.slice(2);
   }
   if (owner) {
     const tab = (rest[0] || '').toLowerCase();
-    if (!tab) return { url, kind: 'channel', label: `${owner} · Canal inteiro` };
-    return { url, kind: 'tab', label: `${owner} · ${TAB_NAMES[tab] || rest[0]}` };
+    if (!tab) return { url, kind: 'channel', label: t('link.whole', { owner }) };
+    return { url, kind: 'tab', label: `${owner} · ${TAB_NAMES()[tab] || rest[0]}` };
   }
-  return { url, kind: 'other', label: 'Link do YouTube' };
+  return { url, kind: 'other', label: t('link.youtube') };
 }
 
 function classifyInstagram(u) {
@@ -71,13 +72,13 @@ function classifyInstagram(u) {
   const base = { url, platform: 'instagram' };
   const saved = p.indexOf('saved');
   if (saved >= 1) {
-    if (p[saved + 1] === 'all-posts' || p.length === saved + 1) return { ...base, kind: 'ig-collection', label: 'Instagram · Todos os salvos' };
-    if (p[saved + 2]) return { ...base, kind: 'ig-collection', label: 'Instagram · Coleção ' + decodeURIComponent(p[saved + 1]) };
+    if (p[saved + 1] === 'all-posts' || p.length === saved + 1) return { ...base, kind: 'ig-collection', label: 'Instagram · ' + t('allSaved') };
+    if (p[saved + 2]) return { ...base, kind: 'ig-collection', label: t('link.igCollection', { name: decodeURIComponent(p[saved + 1]) }) };
   }
   const i = p.findIndex((x) => ['p', 'reel', 'reels', 'tv'].includes(x));
   if (i >= 0 && p[i + 1]) return { ...base, kind: 'video', label: p[i] === 'p' ? 'Instagram · Post' : 'Instagram · Reel' };
-  if (p[0] && !['explore', 'accounts', 'stories', 'direct'].includes(p[0])) return { ...base, kind: 'ig-profile', label: 'Instagram · Perfil @' + p[0] };
-  return { ...base, kind: 'other', label: 'Link do Instagram' };
+  if (p[0] && !['explore', 'accounts', 'stories', 'direct'].includes(p[0])) return { ...base, kind: 'ig-profile', label: t('link.igProfile', { user: p[0] }) };
+  return { ...base, kind: 'other', label: t('link.instagram') };
 }
 
 /** The pasted text, one link per line (commas and spaces also separate), without repeats. */
@@ -143,7 +144,7 @@ function toItem(entry) {
     duration: typeof entry.duration === 'number' ? entry.duration : null,
     thumb: /^[\w-]{11}$/.test(String(entry.id)) ? `https://i.ytimg.com/vi/${entry.id}/mqdefault.jpg` : null,
     status: live ? 'skipped' : 'pending',
-    note: entry.live_status === 'is_upcoming' ? 'Ainda não estreou' : entry.live_status === 'is_live' ? 'Ao vivo agora, pulado' : '',
+    note: entry.live_status === 'is_upcoming' ? t('note.upcoming') : entry.live_status === 'is_live' ? t('note.live') : '',
   };
 }
 
@@ -246,32 +247,32 @@ function parseLine(line) {
   return null;
 }
 
-/** yt-dlp's error, said in plain Portuguese when it is a common one. */
+/** yt-dlp's error, said in plain words (in the app's language) when it is a common one. */
 function friendlyError(message) {
   const m = String(message || '');
   const rules = [
-    [/no video in this post|There is no video/i, 'Post sem vídeo'],
-    [/rate.?limit|login required|Please wait a few minutes/i, 'O Instagram limitou os pedidos sem conta. Tente de novo mais tarde.'],
-    [/Requested content is not available|Restricted Video|private account/i, 'Post indisponível ou de perfil privado'],
-    [/not a bot|confirm you.re not a bot/i, 'O YouTube pediu verificação de robô. Espere uns minutos e tente de novo.'],
-    [/private video/i, 'O vídeo é privado'],
-    [/members.only|join this channel|available to this channel.s members/i, 'Só para membros do canal'],
-    [/confirm your age|age.restricted|inappropriate for some users/i, 'Exige login (restrição de idade)'],
-    [/not available in your country|blocked it in your country|geo.?restrict/i, 'Bloqueado no seu país'],
-    [/premieres? in|will begin in|upcoming/i, 'Ainda não estreou'],
-    [/copyright/i, 'Removido por direitos autorais'],
-    [/has been removed|account associated with this video has been terminated/i, 'O vídeo foi removido'],
-    [/video unavailable|this video is (?:no longer )?unavailable/i, 'Vídeo indisponível'],
-    [/HTTP Error 403|Forbidden/i, 'O YouTube recusou o download (erro 403). Tente de novo.'],
-    [/HTTP Error 429|Too Many Requests/i, 'Muitos pedidos seguidos. Espere uns minutos e tente de novo.'],
-    [/No space left|Errno 28/i, 'Sem espaço no disco'],
-    [/Permission denied|Errno 13/i, 'Sem permissão para gravar na pasta'],
-    [/ffmpeg|ffprobe/i, 'Falha ao juntar vídeo e áudio (ffmpeg)'],
-    [/HTTP Error 404|Not Found/i, 'Link não encontrado (erro 404)'],
-    [/Unable to download webpage|getaddrinfo|timed out|Connection|Network/i, 'Sem conexão com o YouTube'],
+    [/no video in this post|There is no video/i, t('err.noVideo')],
+    [/rate.?limit|login required|Please wait a few minutes/i, t('err.igLimited')],
+    [/Requested content is not available|Restricted Video|private account/i, t('err.igUnavailable')],
+    [/not a bot|confirm you.re not a bot/i, t('err.bot')],
+    [/private video/i, t('err.private')],
+    [/members.only|join this channel|available to this channel.s members/i, t('err.members')],
+    [/confirm your age|age.restricted|inappropriate for some users/i, t('err.age')],
+    [/not available in your country|blocked it in your country|geo.?restrict/i, t('err.country')],
+    [/premieres? in|will begin in|upcoming/i, t('note.upcoming')],
+    [/copyright/i, t('err.copyright')],
+    [/has been removed|account associated with this video has been terminated/i, t('err.removed')],
+    [/video unavailable|this video is (?:no longer )?unavailable/i, t('err.unavailable')],
+    [/HTTP Error 403|Forbidden/i, t('err.403')],
+    [/HTTP Error 429|Too Many Requests/i, t('err.429')],
+    [/No space left|Errno 28/i, t('err.noSpace')],
+    [/Permission denied|Errno 13/i, t('err.permission')],
+    [/ffmpeg|ffprobe/i, t('err.ffmpeg')],
+    [/HTTP Error 404|Not Found/i, t('err.404')],
+    [/Unable to download webpage|getaddrinfo|timed out|Connection|Network/i, t('err.offline')],
   ];
   for (const [re, text] of rules) if (re.test(m)) return text;
-  return m.length > 160 ? m.slice(0, 157) + '…' : m || 'Falhou';
+  return m.length > 160 ? m.slice(0, 157) + '…' : m || t('err.failed');
 }
 
 // ---------------------------------------------------------------------------------------------
