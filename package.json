@@ -84,7 +84,8 @@
       "category": "public.app-category.utilities",
       "artifactName": "Video-Downloader-${version}-mac.${ext}",
       "identity": "-",
-      "hardenedRuntime": false
+      "hardenedRuntime": false,
+      "executableName": "Video Downloader"
     },
     "dmg": {
       "title": "Video Downloader"

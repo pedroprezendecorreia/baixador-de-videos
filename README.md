@@ -53,7 +53,7 @@ The simplest way is to use the app itself as the bridge; it opens by itself if i
 claude mcp add --scope user baixador -- "<folder where the app is installed>\BaixadorDeVideos.exe" --mcp
 ```
 
-On a Mac the program is `/Applications/Video Downloader.app/Contents/MacOS/BaixadorDeVideos`.
+On a Mac the program is `/Applications/Video Downloader.app/Contents/MacOS/Video Downloader`.
 
 The **Use with AI** window shows that command with the right path, the Claude Desktop JSON and the Codex `config.toml` snippet.
 
