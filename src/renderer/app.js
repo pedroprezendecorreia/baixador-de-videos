@@ -471,6 +471,7 @@ function renderUpdate() {
   $('updNotes').textContent = r && r.available ? r.notes : '';
   $('updNow').hidden = !(r && r.available);
   $('updNow').disabled = !!upd.busy;
+  $('updNow').textContent = isMac() ? t('upd.download') : t('upd.now');
   $('updCheck').disabled = upd.checking || !!upd.busy;
   const el = $('acctVer');
   el.classList.toggle('new', !!(r && r.available));
@@ -488,7 +489,15 @@ async function checkUpdate(quiet) {
   upd.checking = false;
   renderUpdate();
 }
+const isMac = () => !!(info && info.platform === 'darwin');
 async function updateNow() {
+  // ponytail: on a Mac the app can't replace itself; it opens the release page with the new .dmg.
+  if (isMac()) {
+    window.open(upd.result.url);
+    upd.busy = t('upd.macHint');
+    renderUpdate();
+    return;
+  }
   try {
     upd.busy = t('upd.downloading', { pct: 0 });
     renderUpdate();

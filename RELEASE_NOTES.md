@@ -1,3 +1,9 @@
+Version 1.4.0: now on Mac too.
+
+- Video Downloader now runs on Mac, on both Apple chips and Intel. Download the .dmg below, open it and drag Video Downloader to Applications. The first time, macOS may say it can't verify the app: open System Settings > Privacy & Security and click Open Anyway.
+- On a Mac, the app downloads its tools (yt-dlp and ffmpeg) the first time, like on Windows, and signs in to Instagram and YouTube through Chrome or Edge from Applications.
+- On a Mac, "Download" in the version window opens this page when there is a newer version.
+
 Version 1.3.1: the app is now called Video Downloader.
 
 - The installer, the shortcuts and the Windows list of apps now say "Video Downloader", and the installer is in US English.

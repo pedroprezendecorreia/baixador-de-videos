@@ -1,7 +1,7 @@
 'use strict';
 const L = require('./i18n.cjs');
 // The two programs that do the real work, fetched on first use and kept in the app's data folder:
-// yt-dlp (reads YouTube, downloads) and, on Windows, ffmpeg (joins the video and audio streams).
+// yt-dlp (reads YouTube, downloads) and, on Windows and Mac, ffmpeg (joins the video and audio streams).
 const fs = require('node:fs');
 const path = require('node:path');
 const yauzl = require('yauzl');
@@ -9,10 +9,14 @@ const { fetchFile } = require('./fetch-file.cjs');
 const { RELEASE, assetName, runYtDlp } = require('./ytdlp.cjs');
 
 const FFMPEG_ZIP = 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl-shared.zip';
+// Mac: Martin Riedl's static builds (one zip per program). The release link sometimes answers 404
+// for a moment, so the snapshot build is the fallback.
+const macZips = (name, arch = process.arch === 'arm64' ? 'arm64' : 'amd64') =>
+  ['release', 'snapshot'].map((k) => `https://ffmpeg.martin-riedl.de/redirect/latest/macos/${arch}/${k}/${name}.zip`);
 const UPDATE_EVERY_MS = 3 * 24 * 3600 * 1000;
 
-/** Unpacks the files under bin/ of an ffmpeg build zip (ffmpeg, ffprobe and their DLLs). */
-function extractBin(zipPath, destDir) {
+/** Unpacks the files under bin/ of an ffmpeg build zip (ffmpeg, ffprobe and their DLLs), or the files `keep` picks. */
+function extractBin(zipPath, destDir, keep = (name, base) => /\/bin\/[^/]+$/.test(name) && !/^ffplay/i.test(base)) {
   return new Promise((resolve, reject) => {
     yauzl.open(zipPath, { lazyEntries: true }, (err, zip) => {
       if (err) return reject(err);
@@ -22,7 +26,7 @@ function extractBin(zipPath, destDir) {
       zip.on('entry', (entry) => {
         const name = entry.fileName;
         const base = path.basename(name);
-        if (!/\/bin\/[^/]+$/.test(name) || /^ffplay/i.test(base)) return zip.readEntry();
+        if (!keep(name, base)) return zip.readEntry();
         zip.openReadStream(entry, (e, stream) => {
           if (e) return reject(e);
           fs.mkdirSync(destDir, { recursive: true });
@@ -43,7 +47,9 @@ function extractBin(zipPath, destDir) {
 function createTools({ binDir, jsRuntime = null, log = () => {} }) {
   const ytdlp = process.env.BAIXADOR_YTDLP || path.join(binDir, assetName());
   const ffmpegDir = path.join(binDir, 'ffmpeg');
-  const needsFfmpeg = process.platform === 'win32' && !process.env.BAIXADOR_FFMPEG;
+  const mac = process.platform === 'darwin';
+  const needsFfmpeg = (process.platform === 'win32' || mac) && !process.env.BAIXADOR_FFMPEG;
+  const ffmpegExe = mac ? 'ffmpeg' : 'ffmpeg.exe';
   let ready = null;
 
   function ffmpegLocation() {
@@ -81,17 +87,39 @@ function createTools({ binDir, jsRuntime = null, log = () => {} }) {
           fs.utimesSync(ytdlp, now, now);
         } catch {}
       }
-      if (needsFfmpeg && !fs.existsSync(path.join(ffmpegDir, 'ffmpeg.exe'))) {
+      if (needsFfmpeg && !fs.existsSync(path.join(ffmpegDir, ffmpegExe))) {
         log('Baixando o ffmpeg');
         const zip = path.join(binDir, 'ffmpeg.zip');
         const label = L.t('tools.ffmpeg');
-        onStep({ step: 'ffmpeg', progress: 0, label });
-        await fetchFile(FFMPEG_ZIP, zip, (p) => onStep({ step: 'ffmpeg', progress: p, label }));
-        onStep({ step: 'ffmpeg', progress: null, label: L.t('tools.ffmpegPrep') });
         const tmp = ffmpegDir + '.tmp';
         fs.rmSync(tmp, { recursive: true, force: true });
-        const files = await extractBin(zip, tmp);
-        if (!files.includes('ffmpeg.exe')) throw new Error('O pacote do ffmpeg veio sem o ffmpeg.exe.');
+        let files = [];
+        if (mac) {
+          // ffmpeg joins video and audio; ffprobe is what yt-dlp asks for MP3.
+          const names = ['ffmpeg', 'ffprobe'];
+          for (const [i, name] of names.entries()) {
+            let last = null;
+            for (const url of macZips(name)) {
+              try {
+                await fetchFile(url, zip, (p) => onStep({ step: 'ffmpeg', progress: (i + p) / names.length, label }));
+                last = null;
+                break;
+              } catch (e) {
+                last = e;
+                log(`${name}: ${e.message}`);
+              }
+            }
+            if (last) throw last;
+            files.push(...(await extractBin(zip, tmp, (_n, base) => base === name)));
+            fs.chmodSync(path.join(tmp, name), 0o755);
+          }
+        } else {
+          onStep({ step: 'ffmpeg', progress: 0, label });
+          await fetchFile(FFMPEG_ZIP, zip, (p) => onStep({ step: 'ffmpeg', progress: p, label }));
+          onStep({ step: 'ffmpeg', progress: null, label: L.t('tools.ffmpegPrep') });
+          files = await extractBin(zip, tmp);
+        }
+        if (!files.includes(ffmpegExe)) throw new Error(`The ffmpeg package came without ${ffmpegExe}.`);
         fs.rmSync(ffmpegDir, { recursive: true, force: true });
         fs.renameSync(tmp, ffmpegDir);
         fs.rmSync(zip, { force: true });

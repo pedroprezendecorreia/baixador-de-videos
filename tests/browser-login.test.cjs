@@ -16,9 +16,18 @@ test('finds Chrome first, then Edge, in the usual Windows folders', () => {
   const env = { PROGRAMFILES: 'C:\\PF', 'PROGRAMFILES(X86)': 'C:\\PF86', LOCALAPPDATA: 'C:\\L' };
   const edge = path.join('C:\\PF86', 'Microsoft', 'Edge', 'Application', 'msedge.exe');
   const chrome = path.join('C:\\L', 'Google', 'Chrome', 'Application', 'chrome.exe');
-  assert.deepStrictEqual(B.findBrowser(env, (p) => p === edge), { exe: edge, name: 'Microsoft Edge' });
-  assert.deepStrictEqual(B.findBrowser(env, (p) => p === edge || p === chrome), { exe: chrome, name: 'Google Chrome' });
-  assert.strictEqual(B.findBrowser(env, () => false), null);
+  assert.deepStrictEqual(B.findBrowser(env, (p) => p === edge, 'win32'), { exe: edge, name: 'Microsoft Edge' });
+  assert.deepStrictEqual(B.findBrowser(env, (p) => p === edge || p === chrome, 'win32'), { exe: chrome, name: 'Google Chrome' });
+  assert.strictEqual(B.findBrowser(env, () => false, 'win32'), null);
+});
+
+test('on a Mac, finds Chrome first, then Edge, in Applications', () => {
+  const env = { HOME: '/Users/me' };
+  const edge = path.join('/Users/me', 'Applications', 'Microsoft Edge.app', 'Contents', 'MacOS', 'Microsoft Edge');
+  const chrome = path.join('/Applications', 'Google Chrome.app', 'Contents', 'MacOS', 'Google Chrome');
+  assert.deepStrictEqual(B.findBrowser(env, (p) => p === edge, 'darwin'), { exe: edge, name: 'Microsoft Edge' });
+  assert.deepStrictEqual(B.findBrowser(env, (p) => p === edge || p === chrome, 'darwin'), { exe: chrome, name: 'Google Chrome' });
+  assert.strictEqual(B.findBrowser(env, () => false, 'darwin'), null);
 });
 
 test('DevTools cookies become Electron cookies', () => {

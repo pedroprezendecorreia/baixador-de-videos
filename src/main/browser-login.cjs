@@ -10,9 +10,17 @@ const { spawn } = require('node:child_process');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Edge comes with Windows; Chrome is preferred when installed. */
-function findBrowser(env = process.env, exists = fs.existsSync) {
+/** Edge comes with Windows; Chrome is preferred when installed. On a Mac, either from Applications. */
+function findBrowser(env = process.env, exists = fs.existsSync, platform = process.platform) {
   if (env.BAIXADOR_BROWSER) return exists(env.BAIXADOR_BROWSER) ? { exe: env.BAIXADOR_BROWSER, name: 'navegador' } : null;
+  if (platform === 'darwin') {
+    for (const name of ['Google Chrome', 'Microsoft Edge'])
+      for (const root of ['/Applications', path.join(env.HOME || '', 'Applications')]) {
+        const exe = path.join(root, `${name}.app`, 'Contents', 'MacOS', name);
+        if (exists(exe)) return { exe, name };
+      }
+    return null;
+  }
   const roots = [env.PROGRAMFILES, env['PROGRAMFILES(X86)'], env.LOCALAPPDATA].filter(Boolean);
   const options = [
     ['Google Chrome', ['Google', 'Chrome', 'Application', 'chrome.exe']],

@@ -1,4 +1,4 @@
-name: Windows installer
+name: Build, test and publish (Windows and Mac)
 
 on:
   push:
@@ -120,17 +120,104 @@ jobs:
             selftest/mcp/userdata/baixador.log
           if-no-files-found: warn
 
+      - name: Keep the Windows installer for publishing
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-windows
+          path: release/Video-Downloader-Setup-*.exe
+          if-no-files-found: error
+
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Tests (including sign-in through Chrome, headless)
+        env:
+          BAIXADOR_TEST_CHROME: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+        run: npm test
+
+      - name: Build the Mac app (one .dmg for Apple chips and Intel)
+        run: npm run dist:mac
+
+      - name: Install it the way a user would (open the .dmg, copy to Applications)
+        run: |
+          dmg=$(ls release/*.dmg | head -1)
+          echo "dmg: $dmg ($(du -h "$dmg" | cut -f1))"
+          mnt=$(hdiutil attach "$dmg" -nobrowse -readonly | grep -o '/Volumes/.*' | head -1)
+          cp -R "$mnt/Video Downloader.app" /Applications/
+          hdiutil detach "$mnt"
+          app="/Applications/Video Downloader.app"
+          codesign --verify --deep --strict "$app" && codesign -dv "$app" 2>&1 | grep -E 'Signature|Identifier|Format'
+          lipo -archs "$app/Contents/MacOS/$(defaults read "$app/Contents/Info" CFBundleExecutable)"
+          echo "BX_EXE=$app/Contents/MacOS/$(defaults read "$app/Contents/Info" CFBundleExecutable)" >> "$GITHUB_ENV"
+
+      - name: Serve test videos locally
+        run: (cd tests/fixtures && nohup python3 -m http.server 8766 --bind 127.0.0.1 >/dev/null 2>&1 &)
+
+      - name: Installed app, first run (downloads yt-dlp and ffmpeg) + list + video + broken link
+        run: node scripts/selftest.cjs --exe "$BX_EXE" --name local --links "http://127.0.0.1:8766/lista.html|http://127.0.0.1:8766/clip1.mp4|http://127.0.0.1:8766/nao-existe.mp4" --expect-done 4 --expect-error-links 1
+
+      - name: Installed app, audio only (MP3, uses ffmpeg)
+        run: node scripts/selftest.cjs --exe "$BX_EXE" --name mp3 --links "http://127.0.0.1:8766/clip2.mp4" --format mp3 --expect-done 1 --expect-ext .mp3
+
+      - name: Use with AI (MCP) the way Claude Code and Codex do (the app with --mcp opens itself)
+        timeout-minutes: 15
+        run: node scripts/mcp-check.cjs --exe "$BX_EXE" --link "http://127.0.0.1:8766/clip2.mp4" --list "http://127.0.0.1:8766/lista.html" --out selftest/mcp
+
+      - name: Close the app opened by the MCP test
+        if: always()
+        run: pkill -f "Video Downloader.app" || true
+
+      - name: Keep the Mac app and results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: baixador-mac
+          path: |
+            selftest/*/shots/*.png
+            selftest/*/result.json
+            selftest/userdata/baixador.log
+            selftest/mcp/result.json
+            selftest/mcp/userdata/baixador.log
+          if-no-files-found: warn
+
+      - name: Keep the Mac .dmg for publishing
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-mac
+          path: release/*.dmg
+          if-no-files-found: error
+
+  publish:
+    needs: [windows, mac]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          path: installers
+          merge-multiple: true
+
       - name: Publish the release (when package.json's version has no release yet)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          gh release view "v$ver" *> $null
-          if ($LASTEXITCODE -eq 0) { Write-Host "v$ver already published"; exit 0 }
-          $setup = Get-ChildItem release -Filter 'Video-Downloader-Setup-*.exe' | Select-Object -First 1
+          ver=$(node -p "require('./package.json').version")
+          if gh release view "v$ver" >/dev/null 2>&1; then echo "v$ver already published"; exit 0; fi
+          ls -la installers
           # Only this version's part of the notes (the first "Version ..." section).
-          $notes = ((Get-Content RELEASE_NOTES.md -Raw) -split '(?m)^(?=Version \d)' | Where-Object { $_.Trim() } | Select-Object -First 1).Trim()
-          Set-Content release-notes-this-version.md $notes
-          gh release create "v$ver" $setup.FullName --target "${{ github.sha }}" --title "Video Downloader $ver" --notes-file release-notes-this-version.md
+          awk '/^Version [0-9]/{n++} n==1' RELEASE_NOTES.md > release-notes-this-version.md
+          gh release create "v$ver" installers/* --target "${{ github.sha }}" --title "Video Downloader $ver" --notes-file release-notes-this-version.md

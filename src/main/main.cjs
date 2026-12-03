@@ -181,6 +181,7 @@ function runApp() {
     const q = (s) => (/\s/.test(s) ? `"${s}"` : s);
     return {
       version: app.getVersion(),
+      platform: process.platform,
       accounts: accounts ? accounts.status() : {},
       queue: queueInfo(),
       historyCount: history ? history.count() : 0,
@@ -330,7 +331,8 @@ function runApp() {
         sandbox: true,
       },
     });
-    Menu.setApplicationMenu(null);
+    // A Mac needs the app and Edit menus, or copy, paste and Quit stop working.
+    Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
     win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
     win.once('ready-to-show', () => {
       if (SELFTEST) return;
@@ -626,7 +628,7 @@ function runApp() {
   }
 
   app.whenReady().then(async () => {
-    app.setAppUserModelId('io.github.pedroprezendecorreia.youtubebaixador');
+    if (process.platform === 'win32') app.setAppUserModelId('io.github.pedroprezendecorreia.youtubebaixador');
     nativeTheme.themeSource = 'dark'; // dark title bar and dialogs on Windows
     const st = loadSettings();
     L.setLang(st.lang);

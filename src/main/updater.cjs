@@ -31,7 +31,9 @@ function createUpdater({ repo, currentVersion, tmpDir, fetchImpl = fetch, log = 
     if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
     const release = await res.json();
     const version = String(release.tag_name || '').replace(/^v/, '');
-    const asset = (release.assets || []).find((a) => /Setup-.*\.exe$/i.test(a.name));
+    // Windows gets the installer; a Mac gets the .dmg (opened from the release page, see app.js).
+    const want = process.platform === 'darwin' ? /\.dmg$/i : /Setup-.*\.exe$/i;
+    const asset = (release.assets || []).find((a) => want.test(a.name));
     latest = { version, asset, url: release.html_url };
     return {
       current: currentVersion,
