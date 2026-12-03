@@ -161,7 +161,7 @@ function runApp() {
   function updates() {
     if (!updater) {
       updater = createUpdater({
-        repo: 'pedroprezendecorreia/baixador-de-videos',
+        repo: 'pedroprezendecorreia/video-downloader',
         // Tests can pretend to be an older version to exercise a real update check.
         currentVersion: process.env.BAIXADOR_FAKE_VERSION || app.getVersion(),
         tmpDir: updateDir(),

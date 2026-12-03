@@ -53,9 +53,7 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Baixador de Vídeos",
       "installerLanguages": [
-        "en_US",
-        "pt_BR",
-        "es_ES"
+        "en_US"
       ],
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false
@@ -64,7 +62,7 @@
       {
         "provider": "github",
         "owner": "pedroprezendecorreia",
-        "repo": "baixador-de-videos",
+        "repo": "video-downloader",
         "private": false,
         "releaseType": "release"
       }
@@ -75,6 +73,6 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/pedroprezendecorreia/baixador-de-videos.git"
+    "url": "https://github.com/pedroprezendecorreia/video-downloader.git"
   }
 }

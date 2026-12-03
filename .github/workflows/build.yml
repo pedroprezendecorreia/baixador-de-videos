@@ -1,4 +1,4 @@
-name: Instalador do Windows
+name: Windows installer
 
 on:
   push:
@@ -21,57 +21,57 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Instalar dependências
+      - name: Install dependencies
         run: npm ci
 
-      - name: Testes (inclui o login pelo Chrome, sem tela)
+      - name: Tests (including sign-in through Chrome, headless)
         env:
           BAIXADOR_TEST_CHROME: C:\Program Files\Google\Chrome\Application\chrome.exe
         run: npm test
 
-      - name: Cookies do navegador entram na sessão do programa
+      - name: Browser cookies reach the app's session
         run: npx electron scripts/cookie-check.cjs
 
-      - name: Gerar o instalador
+      - name: Build the installer
         run: npm run dist
 
-      - name: Instalar como um usuário faria (silencioso)
+      - name: Install it the way a user would (silent)
         shell: pwsh
         run: |
           $setup = Get-ChildItem release -Filter 'Baixador-de-Videos-Setup-*.exe' | Select-Object -First 1
           Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
           $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'BaixadorDeVideos.exe' | Select-Object -First 1
-          if (-not $exe) { throw 'O programa não foi instalado' }
-          Write-Host "Instalado em $($exe.FullName)"
+          if (-not $exe) { throw 'The app was not installed' }
+          Write-Host "Installed at $($exe.FullName)"
           $lnk = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter '*.lnk' | Where-Object Name -like 'Baixador*'
-          if (-not $lnk) { throw 'Atalho no menu Iniciar não foi criado' }
+          if (-not $lnk) { throw 'The Start menu shortcut was not created' }
           "BX_EXE=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      - name: Servir vídeos de teste localmente
+      - name: Serve test videos locally
         shell: pwsh
         run: Start-Process python -ArgumentList '-m','http.server','8766','--bind','127.0.0.1' -WorkingDirectory tests/fixtures -WindowStyle Hidden
 
-      - name: Programa instalado, primeira vez (baixa yt-dlp e ffmpeg) + lista + vídeo + link quebrado
+      - name: Installed app, first run (downloads yt-dlp and ffmpeg) + list + video + broken link
         run: node scripts/selftest.cjs --exe "${{ env.BX_EXE }}" --name local --links "http://127.0.0.1:8766/lista.html|http://127.0.0.1:8766/clip1.mp4|http://127.0.0.1:8766/nao-existe.mp4" --expect-done 4 --expect-error-links 1
 
-      - name: Programa instalado, só áudio (MP3, usa o ffmpeg)
+      - name: Installed app, audio only (MP3, uses ffmpeg)
         run: node scripts/selftest.cjs --exe "${{ env.BX_EXE }}" --name mp3 --links "http://127.0.0.1:8766/clip2.mp4" --format mp3 --expect-done 1 --expect-ext .mp3
 
-      - name: Usar com IA (MCP) como o Claude Code e o Codex usam ("BaixadorDeVideos.exe --mcp" abre o programa sozinho)
+      - name: Use with AI (MCP) the way Claude Code and Codex do ("BaixadorDeVideos.exe --mcp" opens the app by itself)
         timeout-minutes: 15
         run: node scripts/mcp-check.cjs --exe "${{ env.BX_EXE }}" --link "http://127.0.0.1:8766/clip2.mp4" --list "http://127.0.0.1:8766/lista.html" --out selftest/mcp
 
-      - name: Fechar o programa aberto pelo teste do MCP
+      - name: Close the app opened by the MCP test
         if: always()
         shell: pwsh
         run: Stop-Process -Name BaixadorDeVideos -Force -ErrorAction SilentlyContinue
 
-      - name: Programa instalado, YouTube de verdade (2 vídeos de cada link; o YouTube pode barrar a máquina do GitHub)
+      - name: Installed app, real YouTube (2 videos per link; YouTube may block GitHub's machine)
         id: youtube
         continue-on-error: true
         run: node scripts/selftest.cjs --exe "${{ env.BX_EXE }}" --name youtube --links "https://www.youtube.com/@DesignFromHuman/shorts|https://www.youtube.com/@DesignFromHuman/videos|https://www.youtube.com/playlist?list=PLJRXIx8DeooZNpJwVcUCBqSAVlNE7MB-b" --format 720 --limit 2 --expect-done 6
 
-      - name: Guardar instalador e resultados
+      - name: Keep the installer and results
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -85,7 +85,7 @@ jobs:
             selftest/mcp/userdata/baixador.log
           if-no-files-found: warn
 
-      - name: Publicar versão (quando a versão do package.json ainda não tem release)
+      - name: Publish the release (when package.json's version has no release yet)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: pwsh
         env:
@@ -93,6 +93,6 @@ jobs:
         run: |
           $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
           gh release view "v$ver" *> $null
-          if ($LASTEXITCODE -eq 0) { Write-Host "v$ver já publicada"; exit 0 }
+          if ($LASTEXITCODE -eq 0) { Write-Host "v$ver already published"; exit 0 }
           $setup = Get-ChildItem release -Filter 'Baixador-de-Videos-Setup-*.exe' | Select-Object -First 1
-          gh release create "v$ver" $setup.FullName --target "${{ github.sha }}" --title "Baixador de Vídeos $ver" --notes-file RELEASE_NOTES.md
+          gh release create "v$ver" $setup.FullName --target "${{ github.sha }}" --title "Video Downloader $ver" --notes-file RELEASE_NOTES.md
