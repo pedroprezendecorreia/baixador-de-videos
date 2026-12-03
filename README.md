@@ -4,6 +4,8 @@ A Windows app that downloads **every video** from a YouTube channel, a channel t
 
 The app speaks **English** (default), **Portuguese** and **Spanish**. Pick the language at the top right; your choice is remembered.
 
+> **Use it responsibly.** Download only content you own or have permission to download. YouTube's and Instagram's terms of service limit downloading and automated access, and most videos are protected by copyright: don't re-upload or share what you download without the owner's permission. You are responsible for how you use this app. It is a personal project, not affiliated with or endorsed by YouTube, Google, Instagram or Meta, and it comes with no warranty.
+
 ## How to use
 
 1. Install it with `Baixador-de-Videos-Setup-<version>.exe` from this repository's **Releases** page.
